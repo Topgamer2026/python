@@ -117,8 +117,9 @@ function SwimPlanApp() {
     downloadLink.click()
     downloadLink.remove()
     URL.revokeObjectURL(downloadUrl)
-    window.open('https://www.icloud.com/mail/', '_blank', 'noopener,noreferrer')
-    setMsg(`The workout document downloaded and iCloud Mail opened. Create a message to ${recipient}, attach the downloaded .txt file, then send it.`)
+    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(recipient)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(workoutText())}`
+    window.open(gmailUrl, '_blank', 'noopener,noreferrer')
+    setMsg(`The workout document downloaded and Gmail opened. Attach the downloaded .txt file, then send it to ${recipient}.`)
   }
 
   const loggedIn = user?.primaryEmailAddress?.emailAddress || demoEmail
@@ -222,9 +223,9 @@ function SwimPlanApp() {
                  aria-label="iCloud email address"
                  style={{ maxWidth: 320 }}
                />
-               <button className="ghost" onClick={emailWorkout} disabled={!workout}>Download document + open iCloud Mail</button>
+               <button className="ghost" onClick={emailWorkout} disabled={!workout}>Download document + open Gmail</button>
              </div>
-             <p className="mut">The workout downloads as a document and iCloud Mail opens. Create a message to your iCloud email, attach the downloaded file, and send it. Apple does not convert an email into a structured Workout automatically.</p>
+             <p className="mut">The workout downloads as a document and Gmail opens addressed to your iCloud email. Attach the downloaded file and send it. Apple does not convert an email into a structured Workout automatically.</p>
           </div>
 
           <div className="card">
