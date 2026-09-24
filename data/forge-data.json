@@ -1,6 +1,134 @@
 {
   "workouts": [
     {
+      "id": "w_muewnl4q",
+      "createdAt": "2026-09-24T02:20:54.842Z",
+      "profile": {
+        "goal": "swimming",
+        "level": "beginner",
+        "daysPerWeek": 1,
+        "minutes": 50,
+        "equipment": [
+          "pool"
+        ],
+        "avoid": [
+          "spine-load"
+        ],
+        "raw": "1 day 50 minutes all stroke reptes allowed at mimuh have 1 fins kicboard avibale no more than 50 of ever stroke but back butterfly those 25"
+      },
+      "split": [
+        "Technique + Endurance Swim"
+      ],
+      "sessions": [
+        {
+          "day": 1,
+          "title": "Technique + Endurance Swim",
+          "estimatedMin": 50,
+          "estimatedKcal": 37,
+          "hkActivityType": "swimming",
+          "hkActivityValue": 82,
+          "watchIcon": "figure.pool.swim",
+          "warmup": "200m easy swim + 4 × 25m technique drill",
+          "cooldown": "100m relaxed swim + easy breathing",
+          "blocks": [
+            {
+              "sets": 1,
+              "reps": "4 × 50m",
+              "restSec": 30,
+              "note": "Leave the wall smoothly; keep technique consistent",
+              "id": "swim-freestyle-easy",
+              "name": "Easy Freestyle",
+              "muscles": [
+                "full-body",
+                "shoulders"
+              ],
+              "equipment": [
+                "pool"
+              ],
+              "met": 7
+            },
+            {
+              "sets": 1,
+              "reps": "6 × 50m",
+              "restSec": 30,
+              "note": "Leave the wall smoothly; keep technique consistent",
+              "id": "swim-kickboard",
+              "name": "Kickboard Freestyle",
+              "muscles": [
+                "legs",
+                "core"
+              ],
+              "equipment": [
+                "pool"
+              ],
+              "met": 7.5
+            },
+            {
+              "sets": 1,
+              "reps": "4 × 75m",
+              "restSec": 30,
+              "note": "Leave the wall smoothly; keep technique consistent",
+              "id": "swim-backstroke",
+              "name": "Backstroke",
+              "muscles": [
+                "back",
+                "shoulders"
+              ],
+              "equipment": [
+                "pool"
+              ],
+              "met": 7.5
+            },
+            {
+              "sets": 1,
+              "reps": "4 × 50m",
+              "restSec": 30,
+              "note": "Leave the wall smoothly; keep technique consistent",
+              "id": "swim-breaststroke",
+              "name": "Breaststroke",
+              "muscles": [
+                "chest",
+                "legs"
+              ],
+              "equipment": [
+                "pool"
+              ],
+              "met": 8
+            },
+            {
+              "sets": 1,
+              "reps": "6 × 50m",
+              "restSec": 30,
+              "note": "Leave the wall smoothly; keep technique consistent",
+              "id": "swim-drill",
+              "name": "Freestyle Technique Drill",
+              "muscles": [
+                "shoulders",
+                "core"
+              ],
+              "equipment": [
+                "pool"
+              ],
+              "met": 5.5
+            }
+          ]
+        }
+      ],
+      "agentReasoning": [
+        "Goal detected: swimming (beginner, 1x50min).",
+        "Swimming-only mode: every session uses pool-based swim drills or intervals.",
+        "Pool requirement: pool.",
+        "Swim split chosen for 1d: Technique + Endurance Swim.",
+        "Distance and rest scale for beginner swimmers and 50 minutes.",
+        "Avoid flags noted: spine-load — swap any painful move."
+      ],
+      "cloudKitRecordType": "ForgeWorkout",
+      "version": 1,
+      "ownerId": "user_3JksR9ddLkJZHfbGRp34wFxbWrW",
+      "ownerEmail": "user_3JksR9ddLkJZHfbGRp34wFxbWrW@clerk.local",
+      "status": "draft"
+    },
+    {
       "id": "w_muevqofq",
       "createdAt": "2026-09-24T01:55:19.478Z",
       "profile": {
