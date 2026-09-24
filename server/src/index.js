@@ -44,9 +44,9 @@ function requireUser(req, res, next) {
 // ---------- public meta ----------
 app.get("/api/meta", (req, res) => {
   res.json({
-    app: "Forge — AI workout agent for standalone Apple Watch",
+    app: "SwimPlan — web-only swimming workout generator",
     auth: { configured: authConfigured, provider: "Replit-managed Clerk", mode: authConfigured ? "managed Google/Apple OAuth" : "demo" },
-    cloudKit: { configured: cloudKitConfigured, container: process.env.CLOUDKIT_CONTAINER || null, note: "Watch works WITHOUT iPhone either way: CloudKit iCloud sync OR direct backend polling over Watch WiFi/cellular." },
+    cloudKit: { configured: cloudKitConfigured, container: process.env.CLOUDKIT_CONTAINER || null, note: "Apple's built-in Workout app does not accept web or iCloud imports; copy the swim intervals into Pool Swim → Custom." },
     watch: {
       standalone: true,
       needsIPhone: false,
@@ -62,7 +62,7 @@ app.get("/api/meta", (req, res) => {
 app.post("/api/agent/generate", requireUser, (req, res) => {
   const { prompt = "", profile = {} } = req.body || {};
   if (!prompt && Object.keys(profile).length === 0) {
-    return res.status(400).json({ error: "Tell the agent something, e.g. '3x week muscle, dumbbells, 30 min'." });
+    return res.status(400).json({ error: "Tell the swim planner something, e.g. '3 swim days, freestyle endurance, 30 min'." });
   }
   const workout = generateWorkout({ prompt, profile: { ...profile, email: req.user.email }, user: { weightKg: Number(req.body?.weightKg) || 75 } });
   const db = req.db;
@@ -190,12 +190,12 @@ app.get("*", (req, res, next) => {
   res.sendFile(path.join(WEB_DIST, "index.html"), (err) => {
     if (err) {
       // web not built yet -> helpful message
-      res.status(200).send(`<h1>Forge backend is running ✅</h1><p>API: <a href="/api/meta">/api/meta</a></p><p>Build the web UI: <code>npm --prefix web install && npm --prefix web run build</code> then reload.</p>`);
+      res.status(200).send(`<h1>SwimPlan backend is running ✅</h1><p>API: <a href="/api/meta">/api/meta</a></p><p>Build the web UI: <code>npm --prefix web install && npm --prefix web run build</code> then reload.</p>`);
     }
   });
 });
 
 const PORT = Number(process.env.PORT || 5000);
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Forge server on :${PORT} | auth=${authConfigured ? "clerk" : "demo"} | cloudkit=${cloudKitConfigured ? "configured" : "local-queue"}`);
+  console.log(`SwimPlan server on :${PORT} | auth=${authConfigured ? "clerk" : "demo"} | cloudkit=${cloudKitConfigured ? "configured" : "local-queue"}`);
 });

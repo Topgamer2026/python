@@ -11,36 +11,27 @@ function headers() {
   return h
 }
 
-function ForgeApp() {
-  const [meta, setMeta] = useState(null)
+function SwimPlanApp() {
   const [demoEmail, setDemoEmail] = useState(localStorage.getItem('forge-demo-email') || '')
   const [prompt, setPrompt] = useState('')
   const [chatMessages, setChatMessages] = useState([
-    { role: 'assistant', text: 'Describe your swimming goal, schedule, and available pool time. I’ll turn it into a Watch-ready swim workout.' }
+    { role: 'assistant', text: 'Describe your swimming goal, schedule, and available pool time. I’ll turn it into a clear pool swim workout.' }
   ])
   const [level, setLevel] = useState('beginner')
   const [days, setDays] = useState(3)
   const [minutes, setMinutes] = useState(30)
-  const [equipment, setEquipment] = useState('dumbbell,bodyweight,band')
+  const [equipment, setEquipment] = useState('pool')
   const [workout, setWorkout] = useState(null)
   const [workouts, setWorkouts] = useState([])
-  const [completions, setCompletions] = useState([])
-  const [pairCode, setPairCode] = useState(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const { user } = useUser()
   const { signOut } = useClerk()
 
-  useEffect(() => {
-    fetch('/api/meta').then(r => r.json()).then(setMeta).catch(() => {})
-  }, [])
-
   async function refreshList() {
     const r = await fetch('/api/workouts', { headers: headers() })
     const j = await r.json()
     if (j.workouts) setWorkouts(j.workouts)
-    const c = await fetch('/api/completions', { headers: headers() }).then(x => x.json()).catch(() => ({}))
-    if (c.completions) setCompletions(c.completions)
   }
   useEffect(() => {
     if (user?.id || demoEmail) refreshList()
@@ -71,7 +62,7 @@ function ForgeApp() {
         setWorkout(j.workout)
         setChatMessages(messages => [...messages, {
           role: 'assistant',
-          text: `I built ${j.workout.sessions.length} sessions for you. Review the plan below, then push it to your Apple Watch.`
+          text: `I built ${j.workout.sessions.length} swim sessions for you. Review the plan, then copy the intervals into Apple Workout.`
         }])
         setPrompt('')
         refreshList()
@@ -84,24 +75,24 @@ function ForgeApp() {
     setBusy(false)
   }
 
-  async function push(id) {
-    setBusy(true)
-    const r = await fetch(`/api/workouts/${id}/push`, { method: 'POST', headers: headers() })
-    const j = await r.json()
-    setMsg(j.ok ? `Pushed ✅ ${j.mode}` : (j.error || 'Push failed'))
-    setBusy(false); refreshList()
-  }
-
-  async function makeCode() {
-    const r = await fetch('/api/pairing/create', { method: 'POST', headers: headers() })
-    const j = await r.json()
-    if (!r.ok || !j.code) {
-      setPairCode(null)
-      setMsg(j.error || 'Could not create a pairing code. Sign in first.')
-      return
+  async function copyWorkout() {
+    if (!workout) return
+    const text = [
+      `Swimming workout — ${workout.id}`,
+      ...workout.sessions.flatMap(session => [
+        `Day ${session.day}: ${session.title} (${session.estimatedMin} min)`,
+        `Warm-up: ${session.warmup}`,
+        ...session.blocks.map(block => `• ${block.name}: ${block.sets} × ${block.reps}; rest ${block.restSec}s`),
+        `Cool-down: ${session.cooldown}`,
+        '',
+      ]),
+    ].join('\n')
+    try {
+      await navigator.clipboard.writeText(text)
+      setMsg('Swim workout copied. Open Apple Workout → Pool Swim → Custom and enter the intervals.')
+    } catch {
+      setMsg('Copy was blocked by the browser. Select the workout text above and copy it manually.')
     }
-    setMsg('')
-    setPairCode(j)
   }
 
   const loggedIn = user?.primaryEmailAddress?.emailAddress || demoEmail
@@ -109,14 +100,14 @@ function ForgeApp() {
   return (
     <div className="wrap">
       <div className="top">
-        <div className="brand">Forge<span>⚡</span> <span className="mut" style={{ fontWeight: 400, fontSize: 14 }}>AI agent → standalone Apple Watch (no iPhone)</span></div>
+        <div className="brand">SwimPlan<span>〰</span> <span className="mut" style={{ fontWeight: 400, fontSize: 14 }}>swimming workouts for Apple Workout</span></div>
         <div>{loggedIn ? <span className="mut">{loggedIn} <button className="ghost" onClick={() => { localStorage.removeItem('forge-demo-email'); setDemoEmail(''); signOut({ redirectUrl: basePath || '/' }) }}>Sign out</button></span> : <span className="pill">not signed in</span>}</div>
       </div>
 
       {!loggedIn && (
         <div className="card">
           <h2>Sign in — Google or Apple</h2>
-          <p className="mut">Sign in with managed Google or Apple authentication, or use demo mode to try Forge immediately.</p>
+          <p className="mut">Sign in with managed Google or Apple authentication, or use demo mode to try SwimPlan immediately.</p>
           <div className="row">
             <button onClick={oauth}>Continue with Google</button>
             <button onClick={oauth}>Continue with Apple</button>
@@ -135,12 +126,12 @@ function ForgeApp() {
       {loggedIn && (
         <>
           <div className="card">
-            <h2>1 · Chat with the text agent</h2>
+            <h2>1 · Describe your swim</h2>
             <p className="mut">Type naturally. Include your swim goal, schedule, pool time, stroke preferences, or anything to avoid.</p>
             <div className="chat" aria-live="polite">
               {chatMessages.map((message, index) => (
                 <div key={`${message.role}-${index}`} className={`message ${message.role}`}>
-                  <span className="message-label">{message.role === 'assistant' ? 'Forge' : 'You'}</span>
+                  <span className="message-label">{message.role === 'assistant' ? 'SwimPlan' : 'You'}</span>
                   <span>{message.text}</span>
                 </div>
               ))}
@@ -175,7 +166,7 @@ function ForgeApp() {
 
           {workout && (
             <div className="card">
-              <h2>2 · Agent plan — {workout.id}</h2>
+            <h2>2 · Your swim plan — {workout.id}</h2>
               {workout.agentReasoning.map((r, i) => <div key={i} className="pill">{r}</div>)}
               {workout.sessions.map(s => (
                 <div key={s.day} className="sess">
@@ -183,45 +174,35 @@ function ForgeApp() {
                   {s.blocks.map(b => <div key={b.id} className="ex"><span><b>{b.name}</b> <span className="mut">{b.muscles.join('/')}</span></span><span>{b.sets}×{b.reps} · rest {b.restSec}s</span></div>)}
                 </div>
               ))}
-              <button onClick={() => push(workout.id)} disabled={busy}>Push to Apple Watch (iCloud / direct, no iPhone)</button>
+              <button onClick={copyWorkout} disabled={busy}>Copy this swim workout</button>
             </div>
           )}
 
           <div className="card">
-            <h2>3 · Push to your Watch — no iPhone needed</h2>
-            <p className="mut">Your Watch syncs two ways (both phone-independent): <b>iCloud CloudKit</b> (same Apple ID) or <b>direct HTTPS polling</b> over Watch WiFi/cellular after pairing. Generate a code here, type it on the Watch once.</p>
-            <div className="row"><button className="ghost" onClick={makeCode}>Generate Watch pairing code</button>
-              <button className="ghost" onClick={() => refreshList()}>Refresh my workouts</button></div>
-            {pairCode?.code && <div style={{ marginTop: 12 }}><div className="k">Type this on your Watch (10 min)</div><div className="big-code">{pairCode.code}</div></div>}
-            <div style={{ marginTop: 12 }}>
-              {(workouts || []).map(w => (
-                <div key={w.id} className="sess"><b>{w.id}</b> <span className="mut">{w.status} · {w.sessions.length} sessions</span>
-                  <div><button className="ghost" onClick={() => { setWorkout(w) }}>View</button> <button onClick={() => push(w.id)}>Push to Watch</button></div>
-                </div>
-              ))}
-              {workouts.length === 0 && <p className="mut">No workouts yet — generate one above.</p>}
-            </div>
-          </div>
-
-          <div className="card">
-            <h2>4 · Done ☁️ — saved to iCloud</h2>
-            <p className="mut">When you tap Finish on the Watch, it writes a <code>ForgeCompletion</code> record to your private iCloud database (on the Watch itself, no iPhone) and mirrors it here.</p>
-            {(completions || []).map((c, i) => (
-              <div key={i} className="sess"><b>{c.workoutId}</b> <span className="mut">day {(c.dayIndex ?? 0) + 1} · {c.durationMin} min · {new Date(c.at).toLocaleString()} · ☁️ {c.icloud?.status || 'synced'}</span></div>
-            ))}
-            {completions.length === 0 && <p className="mut">Nothing logged yet.</p>}
-          </div>
-
-          <div className="card">
-            <h3>How the standalone Watch sync works</h3>
+            <h2>3 · Use it in Apple’s built-in Workout app</h2>
+            <p className="mut">No companion app, laptop pairing, or iCloud password is needed. Copy the plan, then enter the intervals in <b>Workout → Pool Swim → Custom</b> on your Watch.</p>
             <ol className="mut">
-              <li>Sign in here with managed Google authentication.</li>
-              <li>Generate agent workout → Push.</li>
-              <li>On Watch (Forge Watch app, WiFi/cellular on): enter the 6-digit code once. No iPhone, no Bluetooth relay.</li>
-              <li>Watch polls <code>/api/watch/pending</code> + subscribes to CloudKit <code>ForgeWorkout</code> records (iCloud) — whichever arrives first wins.</li>
-              <li>Tap Finish on Watch → logs HKWorkout to HealthKit → <b>saves to iCloud</b> (<code>ForgeCompletion</code>) → mirrors to web history.</li>
+              <li>Tap <b>Copy this swim workout</b> above.</li>
+              <li>Open Apple’s preinstalled <b>Workout</b> app.</li>
+              <li>Choose <b>Pool Swim</b>, then <b>Custom</b>, and add the distances and rests from the plan.</li>
             </ol>
-            <p className="mut">Backend status: {meta ? JSON.stringify(meta.cloudKit) : '…'} · <a href="/api/meta">/api/meta</a></p>
+            <p className="mut">Apple does not provide a web or iCloud import into Workout, so this is the supported no-app workflow.</p>
+          </div>
+
+          <div className="card">
+            <h2>4 · Saved swim plans</h2>
+            <div className="row"><button className="ghost" onClick={() => refreshList()}>Refresh plans</button></div>
+            {(workouts || []).map(w => (
+              <div key={w.id} className="sess"><b>{w.id}</b> <span className="mut">{w.sessions.length} swim sessions</span>
+                <div><button className="ghost" onClick={() => { setWorkout(w); setMsg('') }}>View</button></div>
+              </div>
+            ))}
+            {workouts.length === 0 && <p className="mut">No saved plans yet — generate one above.</p>}
+          </div>
+
+          <div className="card">
+            <h3>About SwimPlan</h3>
+            <p className="mut">This is a web-only swimming workout generator. It creates pool swim intervals and never requires a separate Watch app or access to your iCloud credentials.</p>
           </div>
         </>
       )}
@@ -259,7 +240,7 @@ export default function App() {
       <Switch>
         <Route path="/sign-in/*?" component={SignInPage} />
         <Route path="/sign-up/*?" component={SignUpPage} />
-        <Route path="/" component={ForgeApp} />
+        <Route path="/" component={SwimPlanApp} />
       </Switch>
     </WouterRouter>
   )

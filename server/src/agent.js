@@ -47,6 +47,7 @@ export function parsePrompt(prompt = "", overrides = {}) {
 
 function scoreExercise(ex, profile) {
   let s = 0;
+  if (profile.goal === "swimming" && ex.type !== "swimming") return -1000;
   // equipment match
   const eqOk = ex.equipment.some((e) => profile.equipment.includes(e) || e === "bodyweight" || e === "none");
   if (!eqOk) return -1000;
