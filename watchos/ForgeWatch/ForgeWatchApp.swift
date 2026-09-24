@@ -3,7 +3,7 @@
 //   Path A (iCloud): CloudKit private DB subscription on recordType "ForgeWorkout"
 //   Path B (direct): HTTPS polling of backend /api/watch/pending with x-watch-device-id
 // Both paths work without a paired iPhone. Pair once with a 6-digit code from the web app
-// (you signed in there with Google/Microsoft).
+// (you signed in there with Google/Apple).
 //
 // Xcode setup (on a Mac):
 //  1. Xcode -> New Project -> watchOS -> App -> name "ForgeWatch", language Swift, SwiftUI.

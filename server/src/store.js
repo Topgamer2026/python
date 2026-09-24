@@ -23,7 +23,7 @@ export function save(db) {
   fs.writeFileSync(FILE, JSON.stringify(db, null, 2));
 }
 
-// Pairing codes: web (Google/Microsoft login) -> standalone Watch (no phone).
+// Pairing codes: web (Google/Apple login) -> standalone Watch (no phone).
 // Watch has WiFi/cellular but no easy OAuth webview, so it types a 6-digit code.
 export function createPairingCode(db, { userId, email }) {
   const code = String(Math.floor(100000 + Math.random() * 900000));

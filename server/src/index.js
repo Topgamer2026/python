@@ -35,7 +35,7 @@ function requireUser(req, res, next) {
         demo: false,
       }
     : userFromRequest(req, db);
-  if (!user) return res.status(401).json({ error: "Not signed in. Use Google/Microsoft on the web, or pair the Watch with a code." });
+  if (!user) return res.status(401).json({ error: "Not signed in. Use Google/Apple on the web, or pair the Watch with a code." });
   req.user = user;
   req.db = db;
   next();
@@ -45,7 +45,7 @@ function requireUser(req, res, next) {
 app.get("/api/meta", (req, res) => {
   res.json({
     app: "Forge — AI workout agent for standalone Apple Watch",
-    auth: { configured: authConfigured, provider: "Replit-managed Clerk", mode: authConfigured ? "managed Google OAuth" : "demo" },
+    auth: { configured: authConfigured, provider: "Replit-managed Clerk", mode: authConfigured ? "managed Google/Apple OAuth" : "demo" },
     cloudKit: { configured: cloudKitConfigured, container: process.env.CLOUDKIT_CONTAINER || null, note: "Watch works WITHOUT iPhone either way: CloudKit iCloud sync OR direct backend polling over Watch WiFi/cellular." },
     watch: {
       standalone: true,

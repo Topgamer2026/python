@@ -1,4 +1,4 @@
-// Auth: Replit-managed Clerk for browser Google sign-in.
+// Auth: Replit-managed Clerk for browser Google/Apple sign-in.
 // - Web: Clerk owns the browser session cookie.
 // - Backend: server/src/index.js reads the authenticated Clerk session.
 // - Watch: paired devices continue using their x-watch-device-id header.

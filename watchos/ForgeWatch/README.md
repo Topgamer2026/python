@@ -9,7 +9,7 @@ This Watch app works **independently**: WiFi/cellular directly on the Watch, no 
 | A — iCloud CloudKit | Backend writes `ForgeWorkout` records to your private CloudKit DB (`iCloud.com.forge.workouts`). Watch subscribes via `CKQuerySubscription`. | No | Same Apple ID on Watch + backend `CLOUDKIT_*` keys |
 | B — Direct HTTPS | Watch polls `GET /api/watch/pending` with `x-watch-device-id` over Watch WiFi/cellular. | No | Pairing code once |
 
-## Pairing (replaces Google/Microsoft OAuth on the tiny screen)
+## Pairing (replaces Google/Apple OAuth on the tiny screen)
 
 1. On the web: sign in with managed Google → **Generate Watch pairing code**.
 2. On the Watch: **Pair with code** → type 6 digits.

@@ -1,6 +1,6 @@
 # Forge ⚡ — AI workout agent → standalone Apple Watch (no iPhone needed)
 
-Own-built agent. Google + Microsoft auth. iCloud sync.
+Own-built agent. Google + Apple auth. iCloud sync.
 
 ## What you got
 
@@ -23,9 +23,9 @@ npm start                    # backend + web on http://localhost:5000
 
 Open `http://localhost:5000`, use demo email → generate → push → `/api/meta` shows status.
 
-## Google login
+## Google and Apple login
 
-Google sign-in is provided by Replit-managed Clerk. No Supabase account or OAuth keys are required in the project. Use the **Continue with Google** button on the sign-in screen; the managed Clerk screen handles the OAuth flow.
+Google sign-in is provided by Replit-managed Clerk. Apple sign-in is the correct iCloud-account equivalent; it uses Sign in with Apple, not an iCloud password. No Supabase account or OAuth keys are required in the project. Use the managed sign-in screen and enable Apple in the Replit Auth pane if Apple is not shown.
 
 ## iCloud direct push (optional)
 

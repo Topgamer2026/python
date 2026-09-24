@@ -115,11 +115,11 @@ function ForgeApp() {
 
       {!loggedIn && (
         <div className="card">
-          <h2>Sign in — Google or Microsoft</h2>
-          <p className="mut">Sign in with managed Google authentication, or use demo mode to try Forge immediately.</p>
+          <h2>Sign in — Google or Apple</h2>
+          <p className="mut">Sign in with managed Google or Apple authentication, or use demo mode to try Forge immediately.</p>
           <div className="row">
             <button onClick={oauth}>Continue with Google</button>
-            <button onClick={oauth}>Continue with Microsoft</button>
+            <button onClick={oauth}>Continue with Apple</button>
           </div>
           <div style={{ marginTop: 12 }}>
             <div className="k">Demo login (works immediately)</div>
@@ -127,7 +127,7 @@ function ForgeApp() {
               <input placeholder="you@email.com" value={demoEmail} onChange={e => setDemoEmail(e.target.value)} style={{ maxWidth: 280 }} />
               <button className="ghost" onClick={() => { localStorage.setItem('forge-demo-email', demoEmail || 'demo@forge.app'); setMsg('Demo session saved.'); refreshList() }}>Use demo email</button>
             </div>
-            <p className="mut">Google and Microsoft options are available on the managed sign-in screen.</p>
+            <p className="mut">Apple sign-in uses your Apple/iCloud account. Enable Apple in the Replit Auth pane if it is not shown on the managed sign-in screen.</p>
           </div>
         </div>
       )}

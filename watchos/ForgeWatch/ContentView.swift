@@ -68,7 +68,7 @@ struct PairView: View {
     var body: some View {
         VStack(spacing: 12) {
             Text("Enter 6-digit code").font(.headline)
-            Text("Web app → Generate pairing code (signed in with Google/Microsoft). Watch needs only WiFi/cellular — no iPhone.")
+            Text("Web app → Generate pairing code (signed in with Google/Apple). Watch needs only WiFi/cellular — no iPhone.")
                 .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
             TextField("123456", text: $store.pairingCode)
             #if os(watchOS)
