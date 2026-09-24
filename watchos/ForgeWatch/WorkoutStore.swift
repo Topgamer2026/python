@@ -3,8 +3,9 @@ import Combine
 import CloudKit
 import HealthKit
 
-// TODO: set to your deployed backend, e.g. https://forge-yourname.replit.app
-let FORGE_BACKEND_BASE = "https://YOUR-BACKEND-URL"
+// Public Replit HTTP host for the running Forge backend.
+// Keep https here: Apple Watch network requests require a secure URL.
+let FORGE_BACKEND_BASE = "https://6e007bcf-ca23-4737-9aee-064a0c204bf9-00-1hvz5306inn1b.spock.replit.dev"
 
 struct ExerciseBlock: Codable, Identifiable {
     var id: String; var name: String
@@ -67,17 +68,26 @@ class WorkoutStore: ObservableObject {
     }
 
     // MARK: - Pairing (one-time, Watch WiFi/cellular only, no iPhone)
-    func claimPairing() async {
-        guard let url = URL(string: "\(FORGE_BACKEND_BASE)/api/pairing/claim") else { return }
+    func claimPairing() async -> Bool {
+        let code = pairingCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard code.count == 6 else {
+            status = "Enter the 6-digit code from the web app"
+            return false
+        }
+        guard let url = URL(string: "\(FORGE_BACKEND_BASE)/api/pairing/claim") else {
+            status = "Invalid backend URL"
+            return false
+        }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONEncoder().encode(["code": pairingCode, "watchDeviceId": deviceId, "watchName": "Apple Watch"])
+        req.httpBody = try? JSONEncoder().encode(["code": code, "watchDeviceId": deviceId, "watchName": "Apple Watch"])
         do {
-            let (data, _) = try await URLSession.shared.data(for: req)
+            let (data, response) = try await URLSession.shared.data(for: req)
             struct Resp: Codable { var ok: Bool?; var email: String?; var error: String? }
             let r = try JSONDecoder().decode(Resp.self, from: data)
-            if let email = r.email {
+            let httpStatus = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if httpStatus == 200, let email = r.email {
                 pairedEmail = email
                 UserDefaults.standard.set(email, forKey: "forge-paired-email")
                 status = "Paired as \(email)"
@@ -86,8 +96,10 @@ class WorkoutStore: ObservableObject {
                 pollBackend()
                 fetchFromCloudKit()
                 fetchCompletionsFromCloudKit()
+                return true
             } else { status = r.error ?? "Pairing failed" }
         } catch { status = "Network error: \(error.localizedDescription)" }
+        return false
     }
 
     // MARK: - Path B: direct HTTPS polling (standalone, no iPhone)
@@ -171,6 +183,7 @@ class WorkoutStore: ObservableObject {
         case "highIntensityIntervalTraining": return .highIntensityIntervalTraining
         case "flexibility": return .flexibility
         case "coreTraining": return .coreTraining
+        case "swimming": return .swimming
         default: return .traditionalStrengthTraining
         }
     }

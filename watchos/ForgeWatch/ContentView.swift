@@ -75,7 +75,11 @@ struct PairView: View {
             .multilineTextAlignment(.center)
             #endif
             Button("Pair Watch") {
-                Task { await store.claimPairing(); dismiss() }
+                Task {
+                    if await store.claimPairing() {
+                        dismiss()
+                    }
+                }
             }.buttonStyle(.borderedProminent)
             Text(store.status).font(.caption2)
         }.padding()

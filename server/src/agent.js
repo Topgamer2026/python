@@ -11,15 +11,9 @@ export function parsePrompt(prompt = "", overrides = {}) {
   const t = norm(prompt + " " + JSON.stringify(overrides));
   const has = (...words) => words.some((w) => t.includes(w));
 
-  // Goal
-  let goal = "general-fitness";
-  if (has("muscle", "hypertrophy", "bulk", "grow", "jacked")) goal = "muscle";
-  else if (has("strength", "stronger", "powerlift", "5x5", "1rm")) goal = "strength";
-  else if (has("lose", "fat", "weight loss", "cut", "lean", "belly")) goal = "fat-loss";
-  else if (has("run", "marathon", "5k", "10k", "endurance", "cardio", "conditioning")) goal = "endurance";
-  else if (has("hiit", "sweat", "burn", "quick", "busy")) goal = "hiit";
-  else if (has("mobility", "flexib", "stretch", "back pain", "posture", "yoga")) goal = "mobility";
-  else if (has("core", "abs", "six")) goal = "core";
+  // Forge is intentionally swimming-only. Other goals in a prompt can shape
+  // the emphasis, but never change the workout modality.
+  const goal = "swimming";
 
   // Level
   let level = overrides.level || "beginner";
@@ -39,18 +33,8 @@ export function parsePrompt(prompt = "", overrides = {}) {
   if (minMatch) minutes = parseInt(minMatch[1], 10);
   minutes = Math.min(90, Math.max(10, minutes));
 
-  // Equipment
-  let equipment = overrides.equipment || null;
-  if (!equipment) {
-    if (has("no equipment", "bodyweight", "no gym", "at home no")) equipment = ["bodyweight"];
-    else if (has("full gym", "gym")) equipment = EQUIPMENT_ALIASES.gym;
-    else if (has("dumbbell")) equipment = ["dumbbell", "bench", "bodyweight"];
-    else if (has("kettlebell")) equipment = ["kettlebell", "bodyweight"];
-    else if (has("band")) equipment = ["band", "bodyweight"];
-    else if (has("hotel")) equipment = EQUIPMENT_ALIASES.hotel;
-    else if (has("park", "outdoor")) equipment = ["bodyweight", "outdoor", "pullup-bar"];
-    else equipment = ["bodyweight", "dumbbell", "band"]; // sensible default
-  }
+  // Every generated plan requires pool access, regardless of land-equipment text.
+  const equipment = ["pool"];
 
   // Injuries / avoid
   const avoid = [];
@@ -76,6 +60,7 @@ function scoreExercise(ex, profile) {
   if (profile.goal === "hiit" && ex.type === "hiit") s += 4;
   if (profile.goal === "mobility" && ex.type === "mobility") s += 5;
   if (profile.goal === "core" && ex.muscles.includes("core")) s += 4;
+  if (profile.goal === "swimming" && ex.type === "swimming") s += 8;
   if (profile.goal === "general-fitness") s += ex.type === "strength" ? 2 : 1;
   return s;
 }
@@ -118,22 +103,36 @@ function dose(ex, profile, index) {
   }
   if (ex.type === "core") return { sets: 3, reps: ex.id === "plank" ? "45s" : "12/side", restSec: 45 };
   if (ex.type === "mobility") return { sets: 2, reps: "60s/side", restSec: 15, note: "Easy, breathe" };
+  if (ex.type === "swimming") {
+    const distances = {
+      beginner: ["4 × 50m", "6 × 50m", "4 × 75m"],
+      intermediate: ["8 × 50m", "6 × 100m", "4 × 200m"],
+      advanced: ["10 × 100m", "8 × 200m", "5 × 300m"],
+    };
+    return {
+      sets: 1,
+      reps: distances[lvl][index % distances[lvl].length],
+      restSec: profile.level === "beginner" ? 30 : 20,
+      note: "Leave the wall smoothly; keep technique consistent",
+    };
+  }
   return { sets: base.sets, reps: "10", restSec: 60 };
 }
 
 function splitFor(profile) {
   const d = profile.daysPerWeek;
-  if (d === 1) return ["Full Body"];
-  if (d === 2) return ["Full Body A", "Full Body B"];
-  if (d === 3) return ["Push + Core", "Legs + Conditioning", "Pull + Mobility"];
-  if (d === 4) return ["Upper Strength", "Lower Strength", "Conditioning + Core", "Full Body Pump"];
-  if (d === 5) return ["Push", "Pull", "Legs", "Conditioning", "Full Body"];
-  return ["Push", "Pull", "Legs", "Upper", "Lower", "Conditioning"];
+  if (d === 1) return ["Technique + Endurance Swim"];
+  if (d === 2) return ["Technique Swim", "Endurance Swim"];
+  if (d === 3) return ["Technique Swim", "Aerobic Swim", "Interval Swim"];
+  if (d === 4) return ["Technique Swim", "Kick + Pull Swim", "Aerobic Swim", "Interval Swim"];
+  if (d === 5) return ["Technique Swim", "Endurance Swim", "Kick Swim", "Pull Swim", "Interval Swim"];
+  return ["Technique Swim", "Aerobic Swim", "Kick Swim", "Pull Swim", "Tempo Swim", "Interval Swim"];
 }
 
 // Maps our workout to Apple HealthKit / WatchOS HKWorkoutActivityType values
 function hkActivityType(profile, sessionTitle) {
   const t = (sessionTitle + " " + profile.goal).toLowerCase();
+  if (t.includes("swim")) return { hkType: "swimming", hkValue: 82, watchIcon: "figure.pool.swim" };
   if (t.includes("run")) return { hkType: "running", hkValue: 60, watchIcon: "figure.run" };
   if (t.includes("bike") || t.includes("cycle")) return { hkType: "cycling", hkValue: 13, watchIcon: "figure.outdoor.cycle" };
   if (t.includes("row")) return { hkType: "rowing", hkValue: 63, watchIcon: "figure.rower" };
@@ -147,8 +146,8 @@ export function generateWorkout({ prompt = "", profile: overrides = {}, user = {
   const profile = parsePrompt(prompt, overrides);
   const split = splitFor(profile);
 
-  // How many exercises fit in `minutes`? ~5 min per strength block, ~4 per hiit
-  const perSession = Math.min(8, Math.max(3, Math.round(profile.minutes / 5)));
+  // How many swim blocks fit in `minutes`?
+  const perSession = Math.min(6, Math.max(3, Math.round(profile.minutes / 10)));
 
   const sessions = split.map((title, i) => {
     // rotate goal emphasis slightly per day so full week is balanced
@@ -171,17 +170,18 @@ export function generateWorkout({ prompt = "", profile: overrides = {}, user = {
       hkActivityType: hk.hkType,
       hkActivityValue: hk.hkValue,
       watchIcon: hk.watchIcon,
-      warmup: "2 min easy move + World's Greatest Stretch x2/side",
-      cooldown: "Walk 2 min + box breathing 1 min",
+       warmup: "200m easy swim + 4 × 25m technique drill",
+       cooldown: "100m relaxed swim + easy breathing",
       blocks: exercises,
     };
   });
 
   const reasoning = [
     `Goal detected: ${profile.goal} (${profile.level}, ${profile.daysPerWeek}x${profile.minutes}min).`,
-    `Equipment filter: ${profile.equipment.join(", ")}.`,
-    `Split chosen for ${profile.daysPerWeek}d: ${split.join(" / ")}.`,
-    `Dosing follows ${profile.goal === "strength" ? "low-rep strength" : profile.goal === "muscle" ? "hypertrophy 8-12" : "mixed conditioning"} rules with level scaling.`,
+    "Swimming-only mode: every session uses pool-based swim drills or intervals.",
+    `Pool requirement: ${profile.equipment.join(", ")}.`,
+    `Swim split chosen for ${profile.daysPerWeek}d: ${split.join(" / ")}.`,
+    `Distance and rest scale for ${profile.level} swimmers and ${profile.minutes} minutes.`,
     profile.avoid.length ? `Avoid flags noted: ${profile.avoid.join(", ")} — swap any painful move.` : "No injury flags found.",
   ];
 

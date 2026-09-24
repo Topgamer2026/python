@@ -10,10 +10,16 @@
     "setup": "npm install && npm --prefix web install"
   },
   "dependencies": {
+    "@clerk/express": "^2.1.70",
+    "@clerk/react": "^6.17.0",
+    "@clerk/shared": "^4.34.0",
+    "@clerk/themes": "^2.4.57",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
+    "http-proxy-middleware": "^3.0.7",
     "jsonwebtoken": "^9.0.2",
-    "node-fetch": "^3.3.2"
+    "node-fetch": "^3.3.2",
+    "wouter": "^3.11.0"
   }
 }

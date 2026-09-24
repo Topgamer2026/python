@@ -2,20 +2,39 @@ import express from "express";
 import cors from "cors";
 import path from "node:path";
 import dotenv from "dotenv";
+import { clerkMiddleware, getAuth } from "@clerk/express";
+import { publishableKeyFromHost } from "@clerk/shared/keys";
 import { generateWorkout } from "./agent.js";
 import { load, save, createPairingCode, claimPairingCode } from "./store.js";
 import { pushToCloudKit, cloudKitConfigured, toCloudKitCompletionRecord } from "./cloudkit.js";
-import { userFromRequest, supabaseClientConfig, authConfigured } from "./auth.js";
+import { userFromRequest, authConfigured } from "./auth.js";
+import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from "./middlewares/clerkProxyMiddleware.js";
 
 dotenv.config();
 const app = express();
-app.use(cors());
+
+// The Clerk proxy must be mounted before body parsers so its raw responses stream correctly.
+app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
+app.use(cors({ credentials: true, origin: true }));
+app.use(clerkMiddleware((req) => ({
+  publishableKey: publishableKeyFromHost(getClerkProxyHost(req) || "", process.env.CLERK_PUBLISHABLE_KEY),
+})));
 app.use(express.json({ limit: "1mb" }));
 
 // ---------- helpers ----------
 function requireUser(req, res, next) {
   const db = load();
-  const user = userFromRequest(req, db);
+  const clerkAuth = getAuth(req);
+  const userId = clerkAuth?.userId || clerkAuth?.sessionClaims?.sub;
+  const claims = clerkAuth?.sessionClaims || {};
+  const user = userId
+    ? {
+        id: userId,
+        email: claims.email || claims.email_address || `${userId}@clerk.local`,
+        provider: "clerk",
+        demo: false,
+      }
+    : userFromRequest(req, db);
   if (!user) return res.status(401).json({ error: "Not signed in. Use Google/Microsoft on the web, or pair the Watch with a code." });
   req.user = user;
   req.db = db;
@@ -26,7 +45,7 @@ function requireUser(req, res, next) {
 app.get("/api/meta", (req, res) => {
   res.json({
     app: "Forge — AI workout agent for standalone Apple Watch",
-    auth: { ...supabaseClientConfig(), mode: authConfigured ? "supabase (google + azure)" : "demo (add SUPABASE_URL + SUPABASE_ANON_KEY for real OAuth)" },
+    auth: { configured: authConfigured, provider: "Replit-managed Clerk", mode: authConfigured ? "managed Google OAuth" : "demo" },
     cloudKit: { configured: cloudKitConfigured, container: process.env.CLOUDKIT_CONTAINER || null, note: "Watch works WITHOUT iPhone either way: CloudKit iCloud sync OR direct backend polling over Watch WiFi/cellular." },
     watch: {
       standalone: true,
@@ -178,5 +197,5 @@ app.get("*", (req, res, next) => {
 
 const PORT = Number(process.env.PORT || 5000);
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Forge server on :${PORT} | auth=${authConfigured ? "supabase" : "demo"} | cloudkit=${cloudKitConfigured ? "configured" : "local-queue"}`);
+  console.log(`Forge server on :${PORT} | auth=${authConfigured ? "clerk" : "demo"} | cloudkit=${cloudKitConfigured ? "configured" : "local-queue"}`);
 });

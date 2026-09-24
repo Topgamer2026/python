@@ -1,6 +1,6 @@
 // Tiny file-backed store (no external DB needed for demo).
-// When SUPABASE_URL is set, auth is verified via Supabase; workouts still
-// live here + mirror to CloudKit so the Watch works standalone.
+// Browser auth is handled by Clerk; workouts still live here + mirror to
+// CloudKit so the Watch works standalone.
 import fs from "node:fs";
 import path from "node:path";
 

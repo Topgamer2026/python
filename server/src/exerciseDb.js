@@ -44,6 +44,14 @@ export const EXERCISES = [
   { id: "hip-flexor", name: "Half-Kneeling Hip Flexor", muscles: ["hips"], equipment: ["bodyweight"], level: ["beginner"], type: "mobility", met: 2.0 },
   { id: "cat-cow", name: "Cat-Cow", muscles: ["spine"], equipment: ["bodyweight"], level: ["beginner"], type: "mobility", met: 2.0 },
   { id: "down-dog", name: "Downward Dog to Cobra", muscles: ["full-body"], equipment: ["bodyweight"], level: ["beginner"], type: "mobility", met: 2.5 },
+  // ---- Swimming-only sessions ----
+  { id: "swim-freestyle-easy", name: "Easy Freestyle", muscles: ["full-body", "shoulders"], equipment: ["pool"], level: ["beginner", "intermediate", "advanced"], type: "swimming", met: 7.0 },
+  { id: "swim-freestyle-tempo", name: "Freestyle Tempo", muscles: ["full-body", "shoulders"], equipment: ["pool"], level: ["intermediate", "advanced"], type: "swimming", met: 9.0 },
+  { id: "swim-kickboard", name: "Kickboard Freestyle", muscles: ["legs", "core"], equipment: ["pool"], level: ["beginner", "intermediate", "advanced"], type: "swimming", met: 7.5 },
+  { id: "swim-pull-buoy", name: "Pull Buoy Freestyle", muscles: ["back", "shoulders"], equipment: ["pool"], level: ["intermediate", "advanced"], type: "swimming", met: 8.0 },
+  { id: "swim-backstroke", name: "Backstroke", muscles: ["back", "shoulders"], equipment: ["pool"], level: ["beginner", "intermediate", "advanced"], type: "swimming", met: 7.5 },
+  { id: "swim-breaststroke", name: "Breaststroke", muscles: ["chest", "legs"], equipment: ["pool"], level: ["beginner", "intermediate", "advanced"], type: "swimming", met: 8.0 },
+  { id: "swim-drill", name: "Freestyle Technique Drill", muscles: ["shoulders", "core"], equipment: ["pool"], level: ["beginner", "intermediate", "advanced"], type: "swimming", met: 5.5 },
 ];
 
 export const EQUIPMENT_ALIASES = {

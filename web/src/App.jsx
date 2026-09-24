@@ -1,26 +1,22 @@
 import { useEffect, useState } from 'react'
-import { createClient } from '@supabase/supabase-js'
+import { Route, Router as WouterRouter, Switch } from 'wouter'
+import { SignIn, SignUp, useClerk, useUser } from '@clerk/react'
 
-const API = '' // same origin (backend serves web/dist). In `npm run dev` web uses vite proxy.
-const SUPA_URL = import.meta.env.VITE_SUPABASE_URL || ''
-const SUPA_ANON = import.meta.env.VITE_SUPABASE_ANON_KEY || ''
-const supabase = SUPA_URL && SUPA_ANON ? createClient(SUPA_URL, SUPA_ANON) : null
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, '')
 
-function headers(session) {
+function headers() {
   const h = { 'Content-Type': 'application/json' }
-  if (session?.access_token) h['Authorization'] = `Bearer ${session.access_token}`
   const demo = localStorage.getItem('forge-demo-email')
-  if (!session?.access_token && demo) h['x-demo-email'] = demo
+  if (demo) h['x-demo-email'] = demo
   return h
 }
 
-export default function App() {
+function ForgeApp() {
   const [meta, setMeta] = useState(null)
-  const [session, setSession] = useState(null)
   const [demoEmail, setDemoEmail] = useState(localStorage.getItem('forge-demo-email') || '')
   const [prompt, setPrompt] = useState('')
   const [chatMessages, setChatMessages] = useState([
-    { role: 'assistant', text: 'Describe your training goal, schedule, and available time. I’ll turn it into a Watch-ready workout.' }
+    { role: 'assistant', text: 'Describe your swimming goal, schedule, and available pool time. I’ll turn it into a Watch-ready swim workout.' }
   ])
   const [level, setLevel] = useState('beginner')
   const [days, setDays] = useState(3)
@@ -32,25 +28,26 @@ export default function App() {
   const [pairCode, setPairCode] = useState(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  const { user } = useUser()
+  const { signOut } = useClerk()
 
   useEffect(() => {
     fetch('/api/meta').then(r => r.json()).then(setMeta).catch(() => {})
-    if (supabase) supabase.auth.getSession().then(({ data }) => setSession(data.session || null))
   }, [])
 
-  async function refreshList(sess = session) {
-    const r = await fetch('/api/workouts', { headers: headers(sess) })
+  async function refreshList() {
+    const r = await fetch('/api/workouts', { headers: headers() })
     const j = await r.json()
     if (j.workouts) setWorkouts(j.workouts)
-    const c = await fetch('/api/completions', { headers: headers(sess) }).then(x => x.json()).catch(() => ({}))
+    const c = await fetch('/api/completions', { headers: headers() }).then(x => x.json()).catch(() => ({}))
     if (c.completions) setCompletions(c.completions)
   }
-  useEffect(() => { refreshList() }, [session, demoEmail])
+  useEffect(() => {
+    if (user?.id || demoEmail) refreshList()
+  }, [user?.id, demoEmail])
 
-  async function oauth(provider) {
-    if (!supabase) { setMsg('Add VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY and enable Google + Azure in Supabase to use real OAuth. Demo login below works now.'); return }
-    const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: window.location.origin } })
-    if (error) setMsg(error.message)
+  function oauth() {
+    window.location.assign(`${basePath}/sign-in`)
   }
 
   async function generate() {
@@ -63,7 +60,7 @@ export default function App() {
     setChatMessages(messages => [...messages, { role: 'user', text: request }])
     try {
       const r = await fetch('/api/agent/generate', {
-        method: 'POST', headers: headers(session),
+        method: 'POST', headers: headers(),
         body: JSON.stringify({ prompt: request, profile: { level, daysPerWeek: Number(days), minutesPerSession: Number(minutes), equipment: equipment.split(',').map(s => s.trim()).filter(Boolean) } })
       })
       const j = await r.json()
@@ -89,34 +86,40 @@ export default function App() {
 
   async function push(id) {
     setBusy(true)
-    const r = await fetch(`/api/workouts/${id}/push`, { method: 'POST', headers: headers(session) })
+    const r = await fetch(`/api/workouts/${id}/push`, { method: 'POST', headers: headers() })
     const j = await r.json()
     setMsg(j.ok ? `Pushed ✅ ${j.mode}` : (j.error || 'Push failed'))
     setBusy(false); refreshList()
   }
 
   async function makeCode() {
-    const r = await fetch('/api/pairing/create', { method: 'POST', headers: headers(session) })
+    const r = await fetch('/api/pairing/create', { method: 'POST', headers: headers() })
     const j = await r.json()
+    if (!r.ok || !j.code) {
+      setPairCode(null)
+      setMsg(j.error || 'Could not create a pairing code. Sign in first.')
+      return
+    }
+    setMsg('')
     setPairCode(j)
   }
 
-  const loggedIn = session?.user?.email || demoEmail
+  const loggedIn = user?.primaryEmailAddress?.emailAddress || demoEmail
 
   return (
     <div className="wrap">
       <div className="top">
         <div className="brand">Forge<span>⚡</span> <span className="mut" style={{ fontWeight: 400, fontSize: 14 }}>AI agent → standalone Apple Watch (no iPhone)</span></div>
-        <div>{loggedIn ? <span className="mut">{loggedIn} <button className="ghost" onClick={() => { localStorage.removeItem('forge-demo-email'); setDemoEmail(''); supabase?.auth.signOut(); setSession(null) }}>Sign out</button></span> : <span className="pill">not signed in</span>}</div>
+        <div>{loggedIn ? <span className="mut">{loggedIn} <button className="ghost" onClick={() => { localStorage.removeItem('forge-demo-email'); setDemoEmail(''); signOut({ redirectUrl: basePath || '/' }) }}>Sign out</button></span> : <span className="pill">not signed in</span>}</div>
       </div>
 
       {!loggedIn && (
         <div className="card">
           <h2>Sign in — Google or Microsoft</h2>
-          <p className="mut">Best practice: Supabase Auth with Google + Microsoft (Azure). {meta && !meta.auth.configured ? 'Demo mode is ON (no keys yet) — use demo login, then add keys in .env for real OAuth.' : ''}</p>
+          <p className="mut">Sign in with managed Google authentication, or use demo mode to try Forge immediately.</p>
           <div className="row">
-            <button onClick={() => oauth('google')}>Continue with Google</button>
-            <button onClick={() => oauth('azure')}>Continue with Microsoft</button>
+            <button onClick={oauth}>Continue with Google</button>
+            <button onClick={oauth}>Continue with Microsoft</button>
           </div>
           <div style={{ marginTop: 12 }}>
             <div className="k">Demo login (works immediately)</div>
@@ -124,7 +127,7 @@ export default function App() {
               <input placeholder="you@email.com" value={demoEmail} onChange={e => setDemoEmail(e.target.value)} style={{ maxWidth: 280 }} />
               <button className="ghost" onClick={() => { localStorage.setItem('forge-demo-email', demoEmail || 'demo@forge.app'); setMsg('Demo session saved.'); refreshList() }}>Use demo email</button>
             </div>
-            {supabase === null && <p className="mut">To enable real buttons: Supabase dashboard → Authentication → Providers → enable <b>Google</b> + <b>Azure</b>, then set SUPABASE_URL / SUPABASE_ANON_KEY (backend .env) and VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY (web/.env).</p>}
+            <p className="mut">Google and Microsoft options are available on the managed sign-in screen.</p>
           </div>
         </div>
       )}
@@ -133,7 +136,7 @@ export default function App() {
         <>
           <div className="card">
             <h2>1 · Chat with the text agent</h2>
-            <p className="mut">Type naturally. Include your goal, schedule, time limit, equipment, or anything to avoid.</p>
+            <p className="mut">Type naturally. Include your swim goal, schedule, pool time, stroke preferences, or anything to avoid.</p>
             <div className="chat" aria-live="polite">
               {chatMessages.map((message, index) => (
                 <div key={`${message.role}-${index}`} className={`message ${message.role}`}>
@@ -152,7 +155,7 @@ export default function App() {
                     generate()
                   }
                 }}
-                placeholder="e.g. Fat loss, hotel gym, 4x week, 25 min, bad knee…"
+                 placeholder="e.g. 3 swim days, 45 min, freestyle endurance, beginner…"
                 aria-label="Message the text agent"
               />
               <button onClick={generate} disabled={busy}>{busy ? 'Thinking…' : 'Send'}</button>
@@ -162,7 +165,7 @@ export default function App() {
               <summary>Optional plan settings</summary>
               <div className="grid2">
                 <div><div className="k">Level</div><select value={level} onChange={e => setLevel(e.target.value)}><option>beginner</option><option>intermediate</option><option>advanced</option></select></div>
-                <div><div className="k">Equipment (comma separated)</div><input value={equipment} onChange={e => setEquipment(e.target.value)} /></div>
+                <div><div className="k">Pool access</div><input value={equipment} onChange={e => setEquipment(e.target.value)} /></div>
                 <div><div className="k">Days / week</div><input type="number" min="1" max="6" value={days} onChange={e => setDays(e.target.value)} /></div>
                 <div><div className="k">Minutes / session</div><input type="number" min="10" max="90" value={minutes} onChange={e => setMinutes(e.target.value)} /></div>
               </div>
@@ -212,7 +215,7 @@ export default function App() {
           <div className="card">
             <h3>How the standalone Watch sync works</h3>
             <ol className="mut">
-              <li>Sign in here with Google/Microsoft (Supabase).</li>
+              <li>Sign in here with managed Google authentication.</li>
               <li>Generate agent workout → Push.</li>
               <li>On Watch (Forge Watch app, WiFi/cellular on): enter the 6-digit code once. No iPhone, no Bluetooth relay.</li>
               <li>Watch polls <code>/api/watch/pending</code> + subscribes to CloudKit <code>ForgeWorkout</code> records (iCloud) — whichever arrives first wins.</li>
@@ -223,5 +226,41 @@ export default function App() {
         </>
       )}
     </div>
+  )
+}
+
+function SignInPage() {
+  return (
+    <div className="auth-page">
+      <SignIn
+        routing="path"
+        path={`${basePath}/sign-in`}
+        signUpUrl={`${basePath}/sign-up`}
+      />
+    </div>
+  )
+}
+
+function SignUpPage() {
+  return (
+    <div className="auth-page">
+      <SignUp
+        routing="path"
+        path={`${basePath}/sign-up`}
+        signInUrl={`${basePath}/sign-in`}
+      />
+    </div>
+  )
+}
+
+export default function App() {
+  return (
+    <WouterRouter base={basePath}>
+      <Switch>
+        <Route path="/sign-in/*?" component={SignInPage} />
+        <Route path="/sign-up/*?" component={SignUpPage} />
+        <Route path="/" component={ForgeApp} />
+      </Switch>
+    </WouterRouter>
   )
 }

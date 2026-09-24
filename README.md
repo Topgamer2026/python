@@ -4,8 +4,8 @@ Own-built agent. Google + Microsoft auth. iCloud sync.
 
 ## What you got
 
-- **Own agent** (`server/src/agent.js`): parses plain English ("3x muscle, dumbbells, 30min") → split, exercise picks from local DB, sets/reps/rest dosing, kcal estimate, HealthKit mapping. No OpenAI key needed.
-- **Auth — Google + Microsoft**: Supabase Auth (best managed option). Web uses real OAuth buttons when `SUPABASE_URL` + `SUPABASE_ANON_KEY` are set; demo-email mode works immediately without keys.
+- **Own swimming agent** (`server/src/agent.js`): parses plain English ("3x swim, freestyle, 30min") → swim split, drill/interval picks from the local pool database, distance/rest dosing, kcal estimate, and HealthKit swimming mapping. No OpenAI key needed.
+- **Auth — Google**: Replit-managed Clerk handles browser sign-in and sessions automatically. Demo-email mode remains available for local testing.
 - **Push to Watch without a phone**: standalone watchOS app (`watchos/ForgeWatch/`) with two phone-independent paths:
   - **A · iCloud CloudKit**: records in `ForgeWorkout` private DB, same Apple ID. Needs `CLOUDKIT_*` on backend.
   - **B · Direct HTTPS**: Watch polls `GET /api/watch/pending` over Watch WiFi/cellular with a pairing code. Works out of the box, no Apple keys.
@@ -23,13 +23,9 @@ npm start                    # backend + web on http://localhost:5000
 
 Open `http://localhost:5000`, use demo email → generate → push → `/api/meta` shows status.
 
-## Real Google + Microsoft login (5 min)
+## Google login
 
-1. supabase.com → new project → Authentication → Providers → enable **Google** + **Azure**.
-   - Google: GCP console OAuth client → paste ID/secret into Supabase.
-   - Microsoft: Azure portal → app registration → paste ID/secret (+ redirect `https://<project>.supabase.co/auth/v1/callback`).
-2. Copy `SUPABASE_URL` + `anon public key` → backend `.env` + `web/.env` as `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`.
-3. Rebuild web. Buttons now do real OAuth; backend verifies the JWT.
+Google sign-in is provided by Replit-managed Clerk. No Supabase account or OAuth keys are required in the project. Use the **Continue with Google** button on the sign-in screen; the managed Clerk screen handles the OAuth flow.
 
 ## iCloud direct push (optional)
 

@@ -11,9 +11,13 @@ This Watch app works **independently**: WiFi/cellular directly on the Watch, no 
 
 ## Pairing (replaces Google/Microsoft OAuth on the tiny screen)
 
-1. On the web: sign in with Google/Microsoft → **Generate Watch pairing code**.
+1. On the web: sign in with managed Google → **Generate Watch pairing code**.
 2. On the Watch: **Pair with code** → type 6 digits.
 3. Watch stores `deviceId ↔ user` binding on the backend. All future polls use that header.
+
+The current Watch build is configured to use the public Forge backend URL. If you move
+the app to a different deployment, update `FORGE_BACKEND_BASE` in `WorkoutStore.swift`
+and reinstall the Watch app.
 
 ## When done — always via iCloud ☁️
 

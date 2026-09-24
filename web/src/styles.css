@@ -21,6 +21,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .sess{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;background:#0e1420}
 .ex{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid #1b2536;font-size:14px}
 a{color:var(--acc)}
+.auth-page{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg)}
 .chat{display:flex;flex-direction:column;gap:10px;max-height:360px;overflow:auto;margin:16px 0;padding:4px}
 .message{display:flex;flex-direction:column;gap:5px;max-width:82%;padding:11px 13px;border:1px solid var(--line);border-radius:14px;line-height:1.45;font-size:14px}
 .message.assistant{align-self:flex-start;background:#0e1420;border-top-left-radius:4px}
