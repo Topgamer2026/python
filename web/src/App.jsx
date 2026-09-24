@@ -18,7 +18,10 @@ export default function App() {
   const [meta, setMeta] = useState(null)
   const [session, setSession] = useState(null)
   const [demoEmail, setDemoEmail] = useState(localStorage.getItem('forge-demo-email') || '')
-  const [prompt, setPrompt] = useState('Build muscle, 3x per week, 30 min, dumbbells at home, beginner')
+  const [prompt, setPrompt] = useState('')
+  const [chatMessages, setChatMessages] = useState([
+    { role: 'assistant', text: 'Tell me what you want to train, how often, and how much time you have. I’ll turn it into a Watch-ready workout.' }
+  ])
   const [level, setLevel] = useState('beginner')
   const [days, setDays] = useState(3)
   const [minutes, setMinutes] = useState(30)
@@ -51,16 +54,36 @@ export default function App() {
   }
 
   async function generate() {
+    const request = prompt.trim()
+    if (!request) {
+      setMsg('Type a workout request first.')
+      return
+    }
     setBusy(true); setMsg('')
+    setChatMessages(messages => [...messages, { role: 'user', text: request }])
     try {
       const r = await fetch('/api/agent/generate', {
         method: 'POST', headers: headers(session),
-        body: JSON.stringify({ prompt, profile: { level, daysPerWeek: Number(days), minutesPerSession: Number(minutes), equipment: equipment.split(',').map(s => s.trim()).filter(Boolean) } })
+        body: JSON.stringify({ prompt: request, profile: { level, daysPerWeek: Number(days), minutesPerSession: Number(minutes), equipment: equipment.split(',').map(s => s.trim()).filter(Boolean) } })
       })
       const j = await r.json()
-      if (j.error) setMsg(j.error)
-      else { setWorkout(j.workout); refreshList() }
-    } catch (e) { setMsg(String(e)) }
+      if (j.error) {
+        setMsg(j.error)
+        setChatMessages(messages => [...messages, { role: 'assistant', text: j.error }])
+      } else {
+        setWorkout(j.workout)
+        setChatMessages(messages => [...messages, {
+          role: 'assistant',
+          text: `I built ${j.workout.sessions.length} sessions for you. Review the plan below, then push it to your Apple Watch.`
+        }])
+        setPrompt('')
+        refreshList()
+      }
+    } catch (e) {
+      const error = String(e)
+      setMsg(error)
+      setChatMessages(messages => [...messages, { role: 'assistant', text: `I couldn’t build that plan: ${error}` }])
+    }
     setBusy(false)
   }
 
@@ -109,15 +132,41 @@ export default function App() {
       {loggedIn && (
         <>
           <div className="card">
-            <h2>1 · Tell the agent your goal</h2>
-            <textarea value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="e.g. Fat loss, hotel gym, 4x week, 25 min, bad knee…" />
-            <div className="grid2" style={{ marginTop: 12 }}>
-              <div><div className="k">Level</div><select value={level} onChange={e => setLevel(e.target.value)}><option>beginner</option><option>intermediate</option><option>advanced</option></select></div>
-              <div><div className="k">Equipment (comma separated)</div><input value={equipment} onChange={e => setEquipment(e.target.value)} /></div>
-              <div><div className="k">Days / week</div><input type="number" min="1" max="6" value={days} onChange={e => setDays(e.target.value)} /></div>
-              <div><div className="k">Minutes / session</div><input type="number" min="10" max="90" value={minutes} onChange={e => setMinutes(e.target.value)} /></div>
+            <h2>1 · Chat with the text agent</h2>
+            <p className="mut">Type naturally. Include your goal, schedule, time limit, equipment, or anything to avoid.</p>
+            <div className="chat" aria-live="polite">
+              {chatMessages.map((message, index) => (
+                <div key={`${message.role}-${index}`} className={`message ${message.role}`}>
+                  <span className="message-label">{message.role === 'assistant' ? 'Forge' : 'You'}</span>
+                  <span>{message.text}</span>
+                </div>
+              ))}
             </div>
-            <div style={{ marginTop: 12 }}><button onClick={generate} disabled={busy}>{busy ? 'Agent thinking…' : 'Generate workout with my agent'}</button></div>
+            <div className="composer">
+              <textarea
+                value={prompt}
+                onChange={e => setPrompt(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault()
+                    generate()
+                  }
+                }}
+                placeholder="e.g. Fat loss, hotel gym, 4x week, 25 min, bad knee…"
+                aria-label="Message the text agent"
+              />
+              <button onClick={generate} disabled={busy}>{busy ? 'Thinking…' : 'Send'}</button>
+            </div>
+            <div className="hint">Press Enter to send · Shift + Enter for a new line</div>
+            <details className="settings">
+              <summary>Optional plan settings</summary>
+              <div className="grid2">
+                <div><div className="k">Level</div><select value={level} onChange={e => setLevel(e.target.value)}><option>beginner</option><option>intermediate</option><option>advanced</option></select></div>
+                <div><div className="k">Equipment (comma separated)</div><input value={equipment} onChange={e => setEquipment(e.target.value)} /></div>
+                <div><div className="k">Days / week</div><input type="number" min="1" max="6" value={days} onChange={e => setDays(e.target.value)} /></div>
+                <div><div className="k">Minutes / session</div><input type="number" min="10" max="90" value={minutes} onChange={e => setMinutes(e.target.value)} /></div>
+              </div>
+            </details>
             {msg && <p className="mut">{msg}</p>}
           </div>
 

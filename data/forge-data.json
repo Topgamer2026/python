@@ -1,6 +1,400 @@
 {
   "workouts": [
     {
+      "id": "w_muetrk5e",
+      "createdAt": "2026-09-24T01:00:01.346Z",
+      "profile": {
+        "goal": "strength",
+        "level": "beginner",
+        "daysPerWeek": 3,
+        "minutes": 30,
+        "equipment": [
+          "dumbbell"
+        ],
+        "avoid": [],
+        "raw": "3x strength, 30 minutes, dumbbells"
+      },
+      "split": [
+        "Push + Core",
+        "Legs + Conditioning",
+        "Pull + Mobility"
+      ],
+      "sessions": [
+        {
+          "day": 1,
+          "title": "Push + Core",
+          "estimatedMin": 30,
+          "estimatedKcal": 18,
+          "hkActivityType": "coreTraining",
+          "hkActivityValue": 75,
+          "watchIcon": "abs",
+          "warmup": "2 min easy move + World's Greatest Stretch x2/side",
+          "cooldown": "Walk 2 min + box breathing 1 min",
+          "blocks": [
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "goblet-squat",
+              "name": "Goblet Squat",
+              "muscles": [
+                "quads",
+                "glutes"
+              ],
+              "equipment": [
+                "dumbbell",
+                "kettlebell"
+              ],
+              "met": 5.5
+            },
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "dumbbell-press",
+              "name": "Dumbbell Bench Press",
+              "muscles": [
+                "chest",
+                "triceps",
+                "shoulders"
+              ],
+              "equipment": [
+                "dumbbell",
+                "bench"
+              ],
+              "met": 5
+            },
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "one-arm-row",
+              "name": "One-Arm Dumbbell Row",
+              "muscles": [
+                "back",
+                "biceps"
+              ],
+              "equipment": [
+                "dumbbell"
+              ],
+              "met": 5
+            },
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "hip-thrust",
+              "name": "Hip Thrust",
+              "muscles": [
+                "glutes",
+                "hamstrings"
+              ],
+              "equipment": [
+                "bench",
+                "barbell",
+                "dumbbell",
+                "bodyweight"
+              ],
+              "met": 5
+            },
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "glute-bridge",
+              "name": "Glute Bridge",
+              "muscles": [
+                "glutes"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 4
+            },
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "tricep-dip",
+              "name": "Chair Tricep Dips",
+              "muscles": [
+                "triceps"
+              ],
+              "equipment": [
+                "bodyweight",
+                "chair"
+              ],
+              "met": 5
+            }
+          ]
+        },
+        {
+          "day": 2,
+          "title": "Legs + Conditioning",
+          "estimatedMin": 30,
+          "estimatedKcal": 18,
+          "hkActivityType": "highIntensityIntervalTraining",
+          "hkActivityValue": 74,
+          "watchIcon": "flame",
+          "warmup": "2 min easy move + World's Greatest Stretch x2/side",
+          "cooldown": "Walk 2 min + box breathing 1 min",
+          "blocks": [
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "goblet-squat",
+              "name": "Goblet Squat",
+              "muscles": [
+                "quads",
+                "glutes"
+              ],
+              "equipment": [
+                "dumbbell",
+                "kettlebell"
+              ],
+              "met": 5.5
+            },
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "dumbbell-press",
+              "name": "Dumbbell Bench Press",
+              "muscles": [
+                "chest",
+                "triceps",
+                "shoulders"
+              ],
+              "equipment": [
+                "dumbbell",
+                "bench"
+              ],
+              "met": 5
+            },
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "one-arm-row",
+              "name": "One-Arm Dumbbell Row",
+              "muscles": [
+                "back",
+                "biceps"
+              ],
+              "equipment": [
+                "dumbbell"
+              ],
+              "met": 5
+            },
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "hip-thrust",
+              "name": "Hip Thrust",
+              "muscles": [
+                "glutes",
+                "hamstrings"
+              ],
+              "equipment": [
+                "bench",
+                "barbell",
+                "dumbbell",
+                "bodyweight"
+              ],
+              "met": 5
+            },
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "glute-bridge",
+              "name": "Glute Bridge",
+              "muscles": [
+                "glutes"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 4
+            },
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "tricep-dip",
+              "name": "Chair Tricep Dips",
+              "muscles": [
+                "triceps"
+              ],
+              "equipment": [
+                "bodyweight",
+                "chair"
+              ],
+              "met": 5
+            }
+          ]
+        },
+        {
+          "day": 3,
+          "title": "Pull + Mobility",
+          "estimatedMin": 30,
+          "estimatedKcal": 18,
+          "hkActivityType": "flexibility",
+          "hkActivityValue": 67,
+          "watchIcon": "figure.flexibility",
+          "warmup": "2 min easy move + World's Greatest Stretch x2/side",
+          "cooldown": "Walk 2 min + box breathing 1 min",
+          "blocks": [
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "goblet-squat",
+              "name": "Goblet Squat",
+              "muscles": [
+                "quads",
+                "glutes"
+              ],
+              "equipment": [
+                "dumbbell",
+                "kettlebell"
+              ],
+              "met": 5.5
+            },
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "dumbbell-press",
+              "name": "Dumbbell Bench Press",
+              "muscles": [
+                "chest",
+                "triceps",
+                "shoulders"
+              ],
+              "equipment": [
+                "dumbbell",
+                "bench"
+              ],
+              "met": 5
+            },
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "one-arm-row",
+              "name": "One-Arm Dumbbell Row",
+              "muscles": [
+                "back",
+                "biceps"
+              ],
+              "equipment": [
+                "dumbbell"
+              ],
+              "met": 5
+            },
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "hip-thrust",
+              "name": "Hip Thrust",
+              "muscles": [
+                "glutes",
+                "hamstrings"
+              ],
+              "equipment": [
+                "bench",
+                "barbell",
+                "dumbbell",
+                "bodyweight"
+              ],
+              "met": 5
+            },
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "glute-bridge",
+              "name": "Glute Bridge",
+              "muscles": [
+                "glutes"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 4
+            },
+            {
+              "sets": 3,
+              "reps": "5",
+              "restSec": 150,
+              "tempo": "controlled",
+              "note": "Heavy, full rest",
+              "id": "tricep-dip",
+              "name": "Chair Tricep Dips",
+              "muscles": [
+                "triceps"
+              ],
+              "equipment": [
+                "bodyweight",
+                "chair"
+              ],
+              "met": 5
+            }
+          ]
+        }
+      ],
+      "agentReasoning": [
+        "Goal detected: strength (beginner, 3x30min).",
+        "Equipment filter: dumbbell.",
+        "Split chosen for 3d: Push + Core / Legs + Conditioning / Pull + Mobility.",
+        "Dosing follows low-rep strength rules with level scaling.",
+        "No injury flags found."
+      ],
+      "cloudKitRecordType": "ForgeWorkout",
+      "version": 1,
+      "ownerId": "demo-user",
+      "ownerEmail": "preview@forge.app",
+      "status": "draft"
+    },
+    {
       "id": "w_mueayfnu",
       "createdAt": "2026-09-23T16:13:29.418Z",
       "profile": {
