@@ -11,6 +11,74 @@ function headers() {
   return h
 }
 
+function escapeHtml(value = '') {
+  return String(value)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;')
+}
+
+function workoutDocumentHtml(workout) {
+  const sessions = workout.sessions.map(session => `
+    <section class="session">
+      <h2>Day ${escapeHtml(session.day)} — ${escapeHtml(session.title)}</h2>
+      <p class="meta">${escapeHtml(session.estimatedMin)} minutes · ${escapeHtml(session.hkActivityType)}</p>
+      <p><strong>Warm-up:</strong> ${escapeHtml(session.warmup)}</p>
+      <table>
+        <thead><tr><th>Drill</th><th>Set</th><th>Rest</th></tr></thead>
+        <tbody>
+          ${session.blocks.map(block => `
+            <tr>
+              <td><strong>${escapeHtml(block.name)}</strong><br><span class="muted">${escapeHtml(block.muscles.join(' / '))}</span></td>
+              <td>${escapeHtml(block.sets)} × ${escapeHtml(block.reps)}</td>
+              <td>${escapeHtml(block.restSec)} sec</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+      <p><strong>Cool-down:</strong> ${escapeHtml(session.cooldown)}</p>
+    </section>
+  `).join('')
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SwimPlan — ${escapeHtml(workout.id)}</title>
+  <style>
+    body{margin:0;background:#f4f7fb;color:#172033;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    main{max-width:760px;margin:0 auto;padding:36px 24px}
+    .brand{display:flex;align-items:center;gap:12px;color:#18233b;font-size:28px;font-weight:800}
+    .logo{width:44px;height:44px;border-radius:12px;background:#18233b;padding:8px}
+    .subtitle,.meta,.muted{color:#65738c}
+    .session{background:#fff;border:1px solid #dbe3ef;border-radius:16px;padding:20px;margin:18px 0;box-shadow:0 4px 14px #18233b12}
+    h1{margin:28px 0 4px;font-size:26px} h2{margin:0 0 2px;font-size:20px}
+    table{width:100%;border-collapse:collapse;margin:16px 0}
+    th,td{text-align:left;padding:10px 8px;border-top:1px solid #e5eaf2;vertical-align:top}
+    th{color:#65738c;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+    .footer{margin-top:28px;color:#65738c;font-size:13px}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 48 48" role="img" aria-label="SwimPlan logo">
+        <path d="M5 18c5-7 10 7 15 0s10 7 15 0 7 2 8 3" fill="none" stroke="#5eead4" stroke-width="4" stroke-linecap="round"/>
+        <path d="M5 29c5-7 10 7 15 0s10 7 15 0 7 2 8 3" fill="none" stroke="#818cf8" stroke-width="4" stroke-linecap="round"/>
+      </svg>
+      <span>SwimPlan</span>
+    </div>
+    <p class="subtitle">Swimming workout plan · ${escapeHtml(workout.id)}</p>
+    <h1>Your pool swim workout</h1>
+    ${sessions}
+    <p class="footer">Created by SwimPlan. Enter these intervals in Apple Workout → Pool Swim → Custom.</p>
+  </main>
+</body>
+</html>`
+}
+
 function SwimPlanApp() {
   const [demoEmail, setDemoEmail] = useState(localStorage.getItem('forge-demo-email') || '')
   const [prompt, setPrompt] = useState('')
@@ -108,18 +176,18 @@ function SwimPlanApp() {
       return
     }
     const subject = `SwimPlan workout — ${workout.id}`
-    const file = new Blob([workoutText()], { type: 'text/plain;charset=utf-8' })
+    const file = new Blob([workoutDocumentHtml(workout)], { type: 'text/html;charset=utf-8' })
     const downloadUrl = URL.createObjectURL(file)
     const downloadLink = document.createElement('a')
     downloadLink.href = downloadUrl
-    downloadLink.download = `swimplan-${workout.id}.txt`
+    downloadLink.download = `swimplan-${workout.id}.html`
     document.body.appendChild(downloadLink)
     downloadLink.click()
     downloadLink.remove()
     URL.revokeObjectURL(downloadUrl)
     const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(recipient)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(workoutText())}`
     window.open(gmailUrl, '_blank', 'noopener,noreferrer')
-    setMsg(`The workout document downloaded and Gmail opened. Attach the downloaded .txt file, then send it to ${recipient}.`)
+    setMsg(`The branded workout document downloaded and Gmail opened. Attach the .html file, then send it to ${recipient}.`)
   }
 
   const loggedIn = user?.primaryEmailAddress?.emailAddress || demoEmail
@@ -225,7 +293,7 @@ function SwimPlanApp() {
                />
                <button className="ghost" onClick={emailWorkout} disabled={!workout}>Download document + open Gmail</button>
              </div>
-             <p className="mut">The workout downloads as a document and Gmail opens addressed to your iCloud email. Attach the downloaded file and send it. Apple does not convert an email into a structured Workout automatically.</p>
+             <p className="mut">The branded workout document downloads with the SwimPlan logo, and Gmail opens addressed to your iCloud email. Attach the .html file and send it. Apple does not convert an email into a structured Workout automatically.</p>
           </div>
 
           <div className="card">
