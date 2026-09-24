@@ -1,0 +1,464 @@
+{
+  "workouts": [
+    {
+      "id": "w_mueayfnu",
+      "createdAt": "2026-09-23T16:13:29.418Z",
+      "profile": {
+        "goal": "general-fitness",
+        "level": "beginner",
+        "daysPerWeek": 3,
+        "minutes": 50,
+        "equipment": [
+          "kickboard",
+          "fins"
+        ],
+        "avoid": [],
+        "raw": "Swimming\n"
+      },
+      "split": [
+        "Push + Core",
+        "Legs + Conditioning",
+        "Pull + Mobility"
+      ],
+      "sessions": [
+        {
+          "day": 1,
+          "title": "Push + Core",
+          "estimatedMin": 50,
+          "estimatedKcal": 43,
+          "hkActivityType": "coreTraining",
+          "hkActivityValue": 75,
+          "watchIcon": "abs",
+          "warmup": "2 min easy move + World's Greatest Stretch x2/side",
+          "cooldown": "Walk 2 min + box breathing 1 min",
+          "blocks": [
+            {
+              "sets": 2,
+              "reps": "10-15",
+              "restSec": 60,
+              "tempo": "steady",
+              "id": "lunges",
+              "name": "Walking Lunges",
+              "muscles": [
+                "quads",
+                "glutes"
+              ],
+              "equipment": [
+                "bodyweight",
+                "dumbbell"
+              ],
+              "met": 6.5
+            },
+            {
+              "sets": 2,
+              "reps": "10-12",
+              "restSec": 60,
+              "tempo": "steady",
+              "id": "hip-thrust",
+              "name": "Hip Thrust",
+              "muscles": [
+                "glutes",
+                "hamstrings"
+              ],
+              "equipment": [
+                "bench",
+                "barbell",
+                "dumbbell",
+                "bodyweight"
+              ],
+              "met": 5
+            },
+            {
+              "sets": 2,
+              "reps": "10-12",
+              "restSec": 60,
+              "tempo": "steady",
+              "id": "pushup",
+              "name": "Push-Up",
+              "muscles": [
+                "chest",
+                "triceps",
+                "core"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 6
+            },
+            {
+              "sets": 2,
+              "reps": "10-12",
+              "restSec": 60,
+              "tempo": "steady",
+              "id": "glute-bridge",
+              "name": "Glute Bridge",
+              "muscles": [
+                "glutes"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 4
+            },
+            {
+              "sets": 2,
+              "reps": "10-12",
+              "restSec": 60,
+              "tempo": "steady",
+              "id": "tricep-dip",
+              "name": "Chair Tricep Dips",
+              "muscles": [
+                "triceps"
+              ],
+              "equipment": [
+                "bodyweight",
+                "chair"
+              ],
+              "met": 5
+            },
+            {
+              "sets": 3,
+              "reps": "45s",
+              "restSec": 45,
+              "id": "plank",
+              "name": "Plank",
+              "muscles": [
+                "core"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 3.5
+            },
+            {
+              "sets": 3,
+              "reps": "12/side",
+              "restSec": 45,
+              "id": "dead-bug",
+              "name": "Dead Bug",
+              "muscles": [
+                "core"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 3
+            },
+            {
+              "sets": 3,
+              "reps": "40s on / 20s off",
+              "restSec": 60,
+              "note": "Tabata-style",
+              "id": "mountain",
+              "name": "Mountain Climbers",
+              "muscles": [
+                "core",
+                "shoulders"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 8
+            }
+          ]
+        },
+        {
+          "day": 2,
+          "title": "Legs + Conditioning",
+          "estimatedMin": 50,
+          "estimatedKcal": 43,
+          "hkActivityType": "highIntensityIntervalTraining",
+          "hkActivityValue": 74,
+          "watchIcon": "flame",
+          "warmup": "2 min easy move + World's Greatest Stretch x2/side",
+          "cooldown": "Walk 2 min + box breathing 1 min",
+          "blocks": [
+            {
+              "sets": 2,
+              "reps": "10-15",
+              "restSec": 60,
+              "tempo": "steady",
+              "id": "lunges",
+              "name": "Walking Lunges",
+              "muscles": [
+                "quads",
+                "glutes"
+              ],
+              "equipment": [
+                "bodyweight",
+                "dumbbell"
+              ],
+              "met": 6.5
+            },
+            {
+              "sets": 2,
+              "reps": "10-12",
+              "restSec": 60,
+              "tempo": "steady",
+              "id": "hip-thrust",
+              "name": "Hip Thrust",
+              "muscles": [
+                "glutes",
+                "hamstrings"
+              ],
+              "equipment": [
+                "bench",
+                "barbell",
+                "dumbbell",
+                "bodyweight"
+              ],
+              "met": 5
+            },
+            {
+              "sets": 2,
+              "reps": "10-12",
+              "restSec": 60,
+              "tempo": "steady",
+              "id": "pushup",
+              "name": "Push-Up",
+              "muscles": [
+                "chest",
+                "triceps",
+                "core"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 6
+            },
+            {
+              "sets": 2,
+              "reps": "10-12",
+              "restSec": 60,
+              "tempo": "steady",
+              "id": "glute-bridge",
+              "name": "Glute Bridge",
+              "muscles": [
+                "glutes"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 4
+            },
+            {
+              "sets": 2,
+              "reps": "10-12",
+              "restSec": 60,
+              "tempo": "steady",
+              "id": "tricep-dip",
+              "name": "Chair Tricep Dips",
+              "muscles": [
+                "triceps"
+              ],
+              "equipment": [
+                "bodyweight",
+                "chair"
+              ],
+              "met": 5
+            },
+            {
+              "sets": 3,
+              "reps": "45s",
+              "restSec": 45,
+              "id": "plank",
+              "name": "Plank",
+              "muscles": [
+                "core"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 3.5
+            },
+            {
+              "sets": 3,
+              "reps": "12/side",
+              "restSec": 45,
+              "id": "dead-bug",
+              "name": "Dead Bug",
+              "muscles": [
+                "core"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 3
+            },
+            {
+              "sets": 3,
+              "reps": "40s on / 20s off",
+              "restSec": 60,
+              "note": "Tabata-style",
+              "id": "mountain",
+              "name": "Mountain Climbers",
+              "muscles": [
+                "core",
+                "shoulders"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 8
+            }
+          ]
+        },
+        {
+          "day": 3,
+          "title": "Pull + Mobility",
+          "estimatedMin": 50,
+          "estimatedKcal": 43,
+          "hkActivityType": "flexibility",
+          "hkActivityValue": 67,
+          "watchIcon": "figure.flexibility",
+          "warmup": "2 min easy move + World's Greatest Stretch x2/side",
+          "cooldown": "Walk 2 min + box breathing 1 min",
+          "blocks": [
+            {
+              "sets": 2,
+              "reps": "10-15",
+              "restSec": 60,
+              "tempo": "steady",
+              "id": "lunges",
+              "name": "Walking Lunges",
+              "muscles": [
+                "quads",
+                "glutes"
+              ],
+              "equipment": [
+                "bodyweight",
+                "dumbbell"
+              ],
+              "met": 6.5
+            },
+            {
+              "sets": 2,
+              "reps": "10-12",
+              "restSec": 60,
+              "tempo": "steady",
+              "id": "hip-thrust",
+              "name": "Hip Thrust",
+              "muscles": [
+                "glutes",
+                "hamstrings"
+              ],
+              "equipment": [
+                "bench",
+                "barbell",
+                "dumbbell",
+                "bodyweight"
+              ],
+              "met": 5
+            },
+            {
+              "sets": 2,
+              "reps": "10-12",
+              "restSec": 60,
+              "tempo": "steady",
+              "id": "pushup",
+              "name": "Push-Up",
+              "muscles": [
+                "chest",
+                "triceps",
+                "core"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 6
+            },
+            {
+              "sets": 2,
+              "reps": "10-12",
+              "restSec": 60,
+              "tempo": "steady",
+              "id": "glute-bridge",
+              "name": "Glute Bridge",
+              "muscles": [
+                "glutes"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 4
+            },
+            {
+              "sets": 2,
+              "reps": "10-12",
+              "restSec": 60,
+              "tempo": "steady",
+              "id": "tricep-dip",
+              "name": "Chair Tricep Dips",
+              "muscles": [
+                "triceps"
+              ],
+              "equipment": [
+                "bodyweight",
+                "chair"
+              ],
+              "met": 5
+            },
+            {
+              "sets": 3,
+              "reps": "45s",
+              "restSec": 45,
+              "id": "plank",
+              "name": "Plank",
+              "muscles": [
+                "core"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 3.5
+            },
+            {
+              "sets": 3,
+              "reps": "12/side",
+              "restSec": 45,
+              "id": "dead-bug",
+              "name": "Dead Bug",
+              "muscles": [
+                "core"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 3
+            },
+            {
+              "sets": 3,
+              "reps": "40s on / 20s off",
+              "restSec": 60,
+              "note": "Tabata-style",
+              "id": "mountain",
+              "name": "Mountain Climbers",
+              "muscles": [
+                "core",
+                "shoulders"
+              ],
+              "equipment": [
+                "bodyweight"
+              ],
+              "met": 8
+            }
+          ]
+        }
+      ],
+      "agentReasoning": [
+        "Goal detected: general-fitness (beginner, 3x50min).",
+        "Equipment filter: kickboard, fins.",
+        "Split chosen for 3d: Push + Core / Legs + Conditioning / Pull + Mobility.",
+        "Dosing follows mixed conditioning rules with level scaling.",
+        "No injury flags found."
+      ],
+      "cloudKitRecordType": "ForgeWorkout",
+      "version": 1,
+      "ownerId": "demo-user",
+      "ownerEmail": "demo@forge.app",
+      "status": "draft"
+    }
+  ],
+  "pairingCodes": [],
+  "devices": []
+}

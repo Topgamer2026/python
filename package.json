@@ -1,0 +1,19 @@
+{
+  "name": "forge-workout-agent",
+  "version": "1.0.0",
+  "description": "Forge — AI workout agent with standalone Apple Watch sync (no iPhone) via iCloud/CloudKit + direct WiFi/cellular, Google/Microsoft auth",
+  "type": "module",
+  "scripts": {
+    "dev": "node server/src/index.js",
+    "start": "node server/src/index.js",
+    "build:web": "npm --prefix web install && npm --prefix web run build",
+    "setup": "npm install && npm --prefix web install"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "node-fetch": "^3.3.2"
+  }
+}
