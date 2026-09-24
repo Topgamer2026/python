@@ -94,6 +94,7 @@ function SwimPlanApp() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [emailAddress, setEmailAddress] = useState('')
+  const [documentDownload, setDocumentDownload] = useState(null)
   const { user, isLoaded } = useUser()
   const { signOut } = useClerk()
 
@@ -105,6 +106,9 @@ function SwimPlanApp() {
   useEffect(() => {
     if (user?.id || demoEmail) refreshList()
   }, [user?.id, demoEmail])
+  useEffect(() => () => {
+    if (documentDownload?.url) URL.revokeObjectURL(documentDownload.url)
+  }, [documentDownload?.url])
 
   function oauth() {
     window.location.assign(`${basePath}/sign-in`)
@@ -168,6 +172,21 @@ function SwimPlanApp() {
     }
   }
 
+  function downloadWorkoutDocument() {
+    if (!workout) return
+    const file = new Blob([workoutDocumentHtml(workout)], { type: 'text/html;charset=utf-8' })
+    const downloadUrl = URL.createObjectURL(file)
+    const fileName = `swimplan-${workout.id}.html`
+    setDocumentDownload({ url: downloadUrl, name: fileName })
+    const downloadLink = document.createElement('a')
+    downloadLink.href = downloadUrl
+    downloadLink.download = fileName
+    document.body.appendChild(downloadLink)
+    downloadLink.click()
+    setTimeout(() => downloadLink.remove(), 1000)
+    setMsg('The branded workout document is ready. If it did not download automatically, use the visible download link.')
+  }
+
   function emailWorkout() {
     const recipient = emailAddress.trim()
     if (!workout) return
@@ -176,17 +195,7 @@ function SwimPlanApp() {
       return
     }
     const subject = `SwimPlan workout — ${workout.id}`
-    const file = new Blob([workoutDocumentHtml(workout)], { type: 'text/html;charset=utf-8' })
-    const downloadUrl = URL.createObjectURL(file)
-    const downloadLink = document.createElement('a')
-    downloadLink.href = downloadUrl
-    downloadLink.download = `swimplan-${workout.id}.html`
-    document.body.appendChild(downloadLink)
-    downloadLink.click()
-    setTimeout(() => {
-      downloadLink.remove()
-      URL.revokeObjectURL(downloadUrl)
-    }, 1000)
+    downloadWorkoutDocument()
     const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(recipient)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(workoutText())}`
     window.open(gmailUrl, '_blank', 'noopener,noreferrer')
     setMsg(`The branded workout document downloaded and Gmail opened. Attach the .html file, then send it to ${recipient}.`)
@@ -272,7 +281,15 @@ function SwimPlanApp() {
                   {s.blocks.map(b => <div key={b.id} className="ex"><span><b>{b.name}</b> <span className="mut">{b.muscles.join('/')}</span></span><span>{b.sets}×{b.reps} · rest {b.restSec}s</span></div>)}
                 </div>
               ))}
-              <button onClick={copyWorkout} disabled={busy}>Copy this swim workout</button>
+               <div className="row">
+                 <button onClick={copyWorkout} disabled={busy}>Copy this swim workout</button>
+                 <button className="ghost" onClick={downloadWorkoutDocument} disabled={busy}>Download branded document</button>
+               </div>
+               {documentDownload && (
+                 <p className="mut">
+                   Download not visible? <a href={documentDownload.url} download={documentDownload.name}>Click here to download the branded workout document</a>.
+                 </p>
+               )}
             </div>
           )}
 
