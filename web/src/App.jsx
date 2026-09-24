@@ -108,9 +108,17 @@ function SwimPlanApp() {
       return
     }
     const subject = `SwimPlan workout — ${workout.id}`
-    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(recipient)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(workoutText())}`
-    window.open(gmailUrl, '_blank', 'noopener,noreferrer')
-    setMsg('Gmail opened with the swim plan. Press Send to deliver it to your iCloud inbox.')
+    const file = new Blob([workoutText()], { type: 'text/plain;charset=utf-8' })
+    const downloadUrl = URL.createObjectURL(file)
+    const downloadLink = document.createElement('a')
+    downloadLink.href = downloadUrl
+    downloadLink.download = `swimplan-${workout.id}.txt`
+    document.body.appendChild(downloadLink)
+    downloadLink.click()
+    downloadLink.remove()
+    URL.revokeObjectURL(downloadUrl)
+    window.open('https://www.icloud.com/mail/', '_blank', 'noopener,noreferrer')
+    setMsg(`The workout document downloaded and iCloud Mail opened. Create a message to ${recipient}, attach the downloaded .txt file, then send it.`)
   }
 
   const loggedIn = user?.primaryEmailAddress?.emailAddress || demoEmail
@@ -214,9 +222,9 @@ function SwimPlanApp() {
                  aria-label="iCloud email address"
                  style={{ maxWidth: 320 }}
                />
-               <button className="ghost" onClick={emailWorkout} disabled={!workout}>Open Gmail with this plan</button>
+               <button className="ghost" onClick={emailWorkout} disabled={!workout}>Download document + open iCloud Mail</button>
              </div>
-             <p className="mut">This opens Gmail with the plan addressed to you. Press Send, then read it on your Watch. Apple does not convert an email into a structured Workout automatically.</p>
+             <p className="mut">The workout downloads as a document and iCloud Mail opens. Create a message to your iCloud email, attach the downloaded file, and send it. Apple does not convert an email into a structured Workout automatically.</p>
           </div>
 
           <div className="card">
