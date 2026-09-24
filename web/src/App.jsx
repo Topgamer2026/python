@@ -20,7 +20,7 @@ export default function App() {
   const [demoEmail, setDemoEmail] = useState(localStorage.getItem('forge-demo-email') || '')
   const [prompt, setPrompt] = useState('')
   const [chatMessages, setChatMessages] = useState([
-    { role: 'assistant', text: 'Tell me what you want to train, how often, and how much time you have. I’ll turn it into a Watch-ready workout.' }
+    { role: 'assistant', text: 'Describe your training goal, schedule, and available time. I’ll turn it into a Watch-ready workout.' }
   ])
   const [level, setLevel] = useState('beginner')
   const [days, setDays] = useState(3)

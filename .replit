@@ -2,15 +2,7 @@ modules = ["nodejs-20"]
 
 [[ports]]
 localPort = 5000
-externalPort = 5000
-
-[[ports]]
-localPort = 5055
 externalPort = 80
-
-[[ports]]
-localPort = 5056
-externalPort = 3000
 
 [workflows]
 runButton = "Project"
