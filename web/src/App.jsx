@@ -183,8 +183,10 @@ function SwimPlanApp() {
     downloadLink.download = `swimplan-${workout.id}.html`
     document.body.appendChild(downloadLink)
     downloadLink.click()
-    downloadLink.remove()
-    URL.revokeObjectURL(downloadUrl)
+    setTimeout(() => {
+      downloadLink.remove()
+      URL.revokeObjectURL(downloadUrl)
+    }, 1000)
     const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(recipient)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(workoutText())}`
     window.open(gmailUrl, '_blank', 'noopener,noreferrer')
     setMsg(`The branded workout document downloaded and Gmail opened. Attach the .html file, then send it to ${recipient}.`)
