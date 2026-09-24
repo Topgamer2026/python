@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Route, Router as WouterRouter, Switch } from 'wouter'
+import { Route, Switch } from 'wouter'
 import { SignIn, SignUp, useClerk, useUser } from '@clerk/react'
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '')
@@ -25,7 +25,7 @@ function SwimPlanApp() {
   const [workouts, setWorkouts] = useState([])
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
-  const { user } = useUser()
+  const { user, isLoaded } = useUser()
   const { signOut } = useClerk()
 
   async function refreshList() {
@@ -96,15 +96,16 @@ function SwimPlanApp() {
   }
 
   const loggedIn = user?.primaryEmailAddress?.emailAddress || demoEmail
+  const signedIn = Boolean(user?.id || demoEmail)
 
   return (
     <div className="wrap">
       <div className="top">
         <div className="brand">SwimPlan<span>〰</span> <span className="mut" style={{ fontWeight: 400, fontSize: 14 }}>swimming workouts for Apple Workout</span></div>
-        <div>{loggedIn ? <span className="mut">{loggedIn} <button className="ghost" onClick={() => { localStorage.removeItem('forge-demo-email'); setDemoEmail(''); signOut({ redirectUrl: basePath || '/' }) }}>Sign out</button></span> : <span className="pill">not signed in</span>}</div>
+          <div>{!isLoaded ? <span className="pill">checking account…</span> : signedIn ? <span className="mut">{loggedIn || 'signed in'} <button className="ghost" onClick={() => { localStorage.removeItem('forge-demo-email'); setDemoEmail(''); signOut({ redirectUrl: basePath || '/' }) }}>Sign out</button></span> : <span className="pill">not signed in</span>}</div>
       </div>
 
-      {!loggedIn && (
+      {isLoaded && !signedIn && (
         <div className="card">
           <h2>Sign in — Google or Apple</h2>
           <p className="mut">Sign in with managed Google or Apple authentication, or use demo mode to try SwimPlan immediately.</p>
@@ -123,7 +124,7 @@ function SwimPlanApp() {
         </div>
       )}
 
-      {loggedIn && (
+      {isLoaded && signedIn && (
         <>
           <div className="card">
             <h2>1 · Describe your swim</h2>
@@ -236,12 +237,10 @@ function SignUpPage() {
 
 export default function App() {
   return (
-    <WouterRouter base={basePath}>
-      <Switch>
-        <Route path="/sign-in/*?" component={SignInPage} />
-        <Route path="/sign-up/*?" component={SignUpPage} />
-        <Route path="/" component={SwimPlanApp} />
-      </Switch>
-    </WouterRouter>
+    <Switch>
+      <Route path="/sign-in/*?" component={SignInPage} />
+      <Route path="/sign-up/*?" component={SignUpPage} />
+      <Route path="/" component={SwimPlanApp} />
+    </Switch>
   )
 }

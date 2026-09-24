@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { ClerkProvider } from '@clerk/react'
 import { publishableKeyFromHost } from '@clerk/react/internal'
 import { shadcn } from '@clerk/themes'
+import { Router as WouterRouter, useLocation } from 'wouter'
 import App from './App.jsx'
 import './styles.css'
 
@@ -39,18 +40,36 @@ const clerkAppearance = {
   },
 }
 
+function stripBase(path) {
+  return basePath && path.startsWith(basePath)
+    ? path.slice(basePath.length) || '/'
+    : path
+}
+
 if (!clerkPublishableKey) {
   throw new Error('Missing managed Clerk publishable key')
 }
 
+function ClerkApp() {
+  const [, setLocation] = useLocation()
+
+  return (
+    <ClerkProvider
+      publishableKey={clerkPublishableKey}
+      proxyUrl={clerkProxyUrl}
+      appearance={clerkAppearance}
+      signInUrl={`${basePath}/sign-in`}
+      signUpUrl={`${basePath}/sign-up`}
+      routerPush={(to) => setLocation(stripBase(to))}
+      routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
+    >
+      <App />
+    </ClerkProvider>
+  )
+}
+
 ReactDOM.createRoot(document.getElementById('root')).render(
-  <ClerkProvider
-    publishableKey={clerkPublishableKey}
-    proxyUrl={clerkProxyUrl}
-    appearance={clerkAppearance}
-    signInUrl={`${basePath}/sign-in`}
-    signUpUrl={`${basePath}/sign-up`}
-  >
-    <App />
-  </ClerkProvider>,
+  <WouterRouter base={basePath}>
+    <ClerkApp />
+  </WouterRouter>,
 )

@@ -1,0 +1,1 @@
+- [Clerk session routing](clerk-session-routing.md) — keep OAuth navigation synchronized and wait for Clerk to finish loading before showing signed-out UI.
