@@ -25,6 +25,7 @@ function SwimPlanApp() {
   const [workouts, setWorkouts] = useState([])
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  const [emailAddress, setEmailAddress] = useState('')
   const { user, isLoaded } = useUser()
   const { signOut } = useClerk()
 
@@ -75,9 +76,9 @@ function SwimPlanApp() {
     setBusy(false)
   }
 
-  async function copyWorkout() {
-    if (!workout) return
-    const text = [
+  function workoutText() {
+    if (!workout) return ''
+    return [
       `Swimming workout — ${workout.id}`,
       ...workout.sessions.flatMap(session => [
         `Day ${session.day}: ${session.title} (${session.estimatedMin} min)`,
@@ -87,12 +88,28 @@ function SwimPlanApp() {
         '',
       ]),
     ].join('\n')
+  }
+
+  async function copyWorkout() {
+    if (!workout) return
     try {
-      await navigator.clipboard.writeText(text)
+      await navigator.clipboard.writeText(workoutText())
       setMsg('Swim workout copied. Open Apple Workout → Pool Swim → Custom and enter the intervals.')
     } catch {
       setMsg('Copy was blocked by the browser. Select the workout text above and copy it manually.')
     }
+  }
+
+  function emailWorkout() {
+    const recipient = emailAddress.trim()
+    if (!workout) return
+    if (!recipient) {
+      setMsg('Enter your iCloud email first.')
+      return
+    }
+    const subject = `SwimPlan workout — ${workout.id}`
+    window.location.href = `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(workoutText())}`
+    setMsg('Your mail app opened with the swim plan. Press Send to deliver it to your iCloud inbox.')
   }
 
   const loggedIn = user?.primaryEmailAddress?.emailAddress || demoEmail
@@ -181,13 +198,24 @@ function SwimPlanApp() {
 
           <div className="card">
             <h2>3 · Use it in Apple’s built-in Workout app</h2>
-            <p className="mut">No companion app, laptop pairing, or iCloud password is needed. Copy the plan, then enter the intervals in <b>Workout → Pool Swim → Custom</b> on your Watch.</p>
+             <p className="mut">No companion app, laptop pairing, or iCloud password is needed. Copy the plan or email it to yourself, then enter the intervals in <b>Workout → Pool Swim → Custom</b> on your Watch.</p>
             <ol className="mut">
               <li>Tap <b>Copy this swim workout</b> above.</li>
               <li>Open Apple’s preinstalled <b>Workout</b> app.</li>
               <li>Choose <b>Pool Swim</b>, then <b>Custom</b>, and add the distances and rests from the plan.</li>
             </ol>
-            <p className="mut">Apple does not provide a web or iCloud import into Workout, so this is the supported no-app workflow.</p>
+             <div className="row" style={{ marginTop: 12 }}>
+               <input
+                 type="email"
+                 value={emailAddress}
+                 onChange={e => setEmailAddress(e.target.value)}
+                 placeholder="your iCloud email"
+                 aria-label="iCloud email address"
+                 style={{ maxWidth: 320 }}
+               />
+               <button className="ghost" onClick={emailWorkout} disabled={!workout}>Email this plan to me</button>
+             </div>
+             <p className="mut">This opens your own mail app with the plan addressed to you. Press Send, then read it on your Watch. Apple does not convert an email into a structured Workout automatically.</p>
           </div>
 
           <div className="card">
