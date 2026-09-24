@@ -108,8 +108,9 @@ function SwimPlanApp() {
       return
     }
     const subject = `SwimPlan workout — ${workout.id}`
-    window.location.href = `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(workoutText())}`
-    setMsg('Your mail app opened with the swim plan. Press Send to deliver it to your iCloud inbox.')
+    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(recipient)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(workoutText())}`
+    window.open(gmailUrl, '_blank', 'noopener,noreferrer')
+    setMsg('Gmail opened with the swim plan. Press Send to deliver it to your iCloud inbox.')
   }
 
   const loggedIn = user?.primaryEmailAddress?.emailAddress || demoEmail
@@ -213,9 +214,9 @@ function SwimPlanApp() {
                  aria-label="iCloud email address"
                  style={{ maxWidth: 320 }}
                />
-               <button className="ghost" onClick={emailWorkout} disabled={!workout}>Email this plan to me</button>
+               <button className="ghost" onClick={emailWorkout} disabled={!workout}>Open Gmail with this plan</button>
              </div>
-             <p className="mut">This opens your own mail app with the plan addressed to you. Press Send, then read it on your Watch. Apple does not convert an email into a structured Workout automatically.</p>
+             <p className="mut">This opens Gmail with the plan addressed to you. Press Send, then read it on your Watch. Apple does not convert an email into a structured Workout automatically.</p>
           </div>
 
           <div className="card">
