@@ -239,6 +239,5 @@ export function encodeWorkoutFile(input, planId = null) {
 }
 
 export function workoutFilename(name) {
-  const safe = String(name || "swimplan").replace(/[^a-z0-9-_]+/gi, "_").replace(/^_+|_+$/g, "").slice(0, 80) || "swimplan";
-  return `${safe}.workout`;
+  return `swim-${randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase()}.workout`;
 }

@@ -51,19 +51,17 @@ app.get("/api/meta", (req, res) => {
     appleWatch: {
       supported: true,
       how: "web-view",
-      needsIPhone: false,
+      needsIPhone: true,
       needsCompanionApp: false,
       needsIcloudPassword: false,
-      computerFlow: "On your computer: generate a swim plan, then tap 'Send to Watch' to get a 6-character code + link.",
-      watchFlow: "On your Apple Watch (WiFi/cellular ON, no iPhone needed): open the link in the Watch browser or Mail, type the code at /watch, read the intervals, then enter them in Workout → Pool Swim → Custom.",
-      limitation: "Apple provides no supported web-only path for automatic import into the preinstalled Workout app, so SwimPlan does not auto-deliver structured workouts. Copy-and-enter is the supported path.",
-      optionalNativePath: "Installing the opt-in native Watch app (watchos/ForgeWatch, WorkoutKit, watchOS 11+) adds an 'Add to Workout app' button that opens the swim in Apple's Workout with a pool-length prompt. One-time install via Xcode/TestFlight; runtime needs no iPhone. The web view remains the no-install default.",
+      computerFlow: "Generate a swim plan in chat, then download an individually named Apple .workout file for each session.",
+      watchFlow: "Transfer the downloaded .workout file to iPhone, tap it, and use Fitness → Add to put the custom swim on Apple Watch.",
+      limitation: "The .workout file format is experimental and community reverse-engineered; Apple may change it. The web app cannot launch local files or auto-import them.",
       endpoints: {
         share: "POST /api/workouts/:id/share (signed in, on computer) → { code, url }",
         openOnWatch: "GET /api/share/:code (public, no sign-in — used by the Watch browser)",
         workoutFile: "GET /api/share/:code/download.workout?day=N (public) or POST /api/workout-file { session } (signed in) → Apple .workout bytes (experimental, community reverse-engineered format)",
         fitFile: "GET /api/share/:code/download.fit?day=N&pool=25 (public) or POST /api/workout-fit { session, poolLength? } (signed in) → Garmin FIT swim workout (sport=swimming). For Garmin + Intervals.icu/TrainingPeaks/Final Surge, or Apple Watch only indirectly via third-party apps (WorkOutDoors/HealthFit/Watchletic) — NOT a direct import into Apple's Workout app",
-        jsonFile: "GET /api/share/:code/download.json?day=N (public) → plan or single-day session JSON as a file attachment (same data as GET /api/share/:code)",
         templates: "GET/POST /api/templates, DELETE /api/templates/:id (signed in)",
       },
       credit: {
@@ -224,27 +222,6 @@ app.post("/api/workout-fit", requireUser, (req, res) => {
     return res.status(400).json({ error: "Send { session: { title, day, warmup, cooldown, blocks: [{ name, reps, restSec }] }, vars?, name?, poolLength? }." });
   }
   return sendFitFile(res, session, { name, vars, poolLength: poolLength ?? pool, poolLengthUnit });
-});
-
-// Public JSON download for a shared session (whole plan or one day).
-// Same data as GET /api/share/:code, but as a file attachment so it can be
-// saved, diffed, or re-posted to /api/workout-fit and /api/workout-file.
-app.get("/api/share/:code/download.json", (req, res) => {
-  const db = load();
-  const code = String(req.params.code || "").toUpperCase().trim();
-  const share = (db.shares || []).find((s) => s.code === code);
-  if (!share) return res.status(404).json({ error: "Code not found. On your computer, tap 'Send to Watch' for a fresh code." });
-  const w = (db.workouts || []).find((x) => x.id === share.workoutId);
-  if (!w) return res.status(404).json({ error: "That workout was deleted. Generate a new plan on your computer." });
-  const day = parseInt(req.query.day, 10);
-  const payload = Number.isInteger(day)
-    ? (w.sessions || []).find((s) => s.day === day) || (w.sessions || [])[day - 1] || null
-    : w;
-  if (!payload) return res.status(404).json({ error: "No session to encode." });
-  const name = Number.isInteger(day) ? `swimplan-day${payload.day || day}.json` : `swimplan-${w.id}.json`;
-  res.setHeader("Content-Type", "application/json");
-  res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
-  return res.send(JSON.stringify(payload, null, 2));
 });
 
 // ---------- templates (saved builder blueprints, owner-scoped) ----------

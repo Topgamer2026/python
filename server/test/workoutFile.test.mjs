@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   encodeWorkoutFile, sessionToFileInput,
-  parseIntervalReps, parseSeconds, parseMeters,
+  parseIntervalReps, parseSeconds, parseMeters, workoutFilename,
   extractVariables, resolveVariables,
 } from "../src/workoutFile.js";
 
@@ -44,6 +44,16 @@ describe("parsing", () => {
     assert.equal(parseSeconds("5min"), 300);
     assert.equal(parseMeters("200m easy swim"), 200);
     assert.equal(parseMeters("4 × 25m drill"), 25);
+  });
+});
+
+describe("download filenames", () => {
+  it("creates a random .workout filename for each exported session", () => {
+    const first = workoutFilename("Technique Swim");
+    const second = workoutFilename("Technique Swim");
+    assert.match(first, /^swim-[A-F0-9]{10}\.workout$/);
+    assert.match(second, /^swim-[A-F0-9]{10}\.workout$/);
+    assert.notEqual(first, second);
   });
 });
 
