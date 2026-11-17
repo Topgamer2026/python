@@ -90,6 +90,8 @@ struct SessionDetail: View {
     @EnvironmentObject var store: WorkoutStore
     var session: WorkoutSession
     @State private var done = false
+    @State private var sentToWorkout = false
+    @State private var workoutAppMessage = ""
     var body: some View {
         List {
             Section("Plan") {
@@ -103,6 +105,21 @@ struct SessionDetail: View {
                 }
                 Text("Cooldown: \(session.cooldown)").font(.caption2)
             }
+            Section("Workout app") {
+                if #available(watchOS 11.0, *) {
+                    Button(sentToWorkout ? "In Workout app ✅" : "Add to Workout app") {
+                        Task { await sendToWorkoutApp() }
+                    }.buttonStyle(.borderedProminent).disabled(sentToWorkout)
+                    if !workoutAppMessage.isEmpty {
+                        Text(workoutAppMessage).font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Text("Opens this swim in Apple's Workout (you'll set pool length there). Needs this Watch app installed — one-time setup, see README.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                } else {
+                    Text("Adding swims to the Workout app needs watchOS 11+. Update the Watch, or use the web view (/watch) instead.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
             Section("Done") {
                 Button(done ? "Saved to iCloud ✅" : "Finish — save to iCloud") {
                     Task {
@@ -113,5 +130,17 @@ struct SessionDetail: View {
                 }.buttonStyle(.borderedProminent).disabled(done)
             }
         }.navigationTitle(session.title)
+    }
+
+    @available(watchOS 11.0, *)
+    private func sendToWorkoutApp() async {
+        do {
+            let plan = try SwimWorkoutKit.plan(for: session)
+            try await plan.openInWorkoutApp()
+            sentToWorkout = true
+            workoutAppMessage = "Opened in Workout ✅ — set pool length and swim."
+        } catch {
+            workoutAppMessage = "Couldn't open in Workout: \(error.localizedDescription)"
+        }
     }
 }

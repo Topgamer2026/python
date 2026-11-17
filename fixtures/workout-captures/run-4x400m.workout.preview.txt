@@ -1,0 +1,49 @@
+Workflow
+Auto Free
+Space Bunny Alpha (new) [img/vid]
+Poolside: Laguna S 2.1
+NVIDIA: Nemotron 3 Ultra
+Dots Studio: Dots3-Note Preview [img]
+inclusionAI: Ling 3.0 Flash Sante
+inclusionAI: Ling 3.0 Flash Fin
+Qwen: Qwen3.8 27B [img/vid]
+LiquidAI: LFM2.5-2.6B
+NVIDIA: Nemotron 3.5 Lightning
+Thinking Machines: Inkling Small [img/aud]
+Poolside: Laguna XS 2.1
+Cohere: North Mini Code
+NVIDIA: Nemotron 3 Nano Omni [img/vid/aud]
+NVIDIA: Nemotron 3 Super
+OpenRouter Free Models Router [img]
+StepFun: Step 3.7 Flash [img]
+?
+Login
+CHAT
+Clear
+Describe the workout you want, and I'll help you build it.
+Run workout: warm up 5 minutes easy, then 4x400m fast with 90 seconds walk recovery, cool down 5 minutes.
+
+(generating workout...)
+
+Send
+Preview
+Saved
+Stats
+Feed
+Community
+400m Fast Intervals
+Download
+Running
+Outdoor
+Warm Up — Easy Warm Up
+Goal:
+00:05:00
+Block 1
+x 4
+WORK
+400 Meters — 400m Fast
+RECOVERY
+00:01:30 — Walk Recovery
+Cool Down — Easy Cool Down
+Goal:
+00:05:00

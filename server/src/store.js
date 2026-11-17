@@ -10,7 +10,17 @@ const FILE = path.join(DATA_DIR, "forge-data.json");
 function ensure() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(FILE)) {
-    fs.writeFileSync(FILE, JSON.stringify({ workouts: [], pairingCodes: [], devices: [] }, null, 2));
+    fs.writeFileSync(FILE, JSON.stringify({ workouts: [], shares: [], templates: [], pairingCodes: [], devices: [], completions: [] }, null, 2));
+  } else {
+    // Backfill newer collections on old data files.
+    try {
+      const db = JSON.parse(fs.readFileSync(FILE, "utf-8"));
+      let changed = false;
+      for (const k of ["workouts", "shares", "templates", "pairingCodes", "devices", "completions"]) {
+        if (!Array.isArray(db[k])) { db[k] = []; changed = true; }
+      }
+      if (changed) fs.writeFileSync(FILE, JSON.stringify(db, null, 2));
+    } catch { /* load() will surface corrupt files */ }
   }
 }
 

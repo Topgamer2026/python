@@ -1,6 +1,224 @@
 {
   "workouts": [
     {
+      "id": "w_mwk08d94",
+      "createdAt": "2026-11-17T01:19:18.808Z",
+      "profile": {
+        "goal": "swimming",
+        "level": "beginner",
+        "daysPerWeek": 3,
+        "minutes": 30,
+        "equipment": [
+          "pool"
+        ],
+        "avoid": [],
+        "raw": "all four storke focous opopon freestyle 30 laps total i hyave kickboard and fins"
+      },
+      "split": [
+        "Technique Swim",
+        "Aerobic Swim",
+        "Interval Swim"
+      ],
+      "sessions": [
+        {
+          "day": 1,
+          "title": "Technique Swim",
+          "estimatedMin": 30,
+          "estimatedKcal": 14,
+          "hkActivityType": "swimming",
+          "hkActivityValue": 82,
+          "watchIcon": "figure.pool.swim",
+          "warmup": "200m easy swim + 4 × 25m technique drill",
+          "cooldown": "100m relaxed swim + easy breathing",
+          "blocks": [
+            {
+              "sets": 1,
+              "reps": "4 × 50m",
+              "restSec": 30,
+              "note": "Leave the wall smoothly; keep technique consistent",
+              "id": "swim-freestyle-easy",
+              "name": "Easy Freestyle",
+              "muscles": [
+                "full-body",
+                "shoulders"
+              ],
+              "equipment": [
+                "pool"
+              ],
+              "met": 7
+            },
+            {
+              "sets": 1,
+              "reps": "6 × 50m",
+              "restSec": 30,
+              "note": "Leave the wall smoothly; keep technique consistent",
+              "id": "swim-kickboard",
+              "name": "Kickboard Freestyle",
+              "muscles": [
+                "legs",
+                "core"
+              ],
+              "equipment": [
+                "pool"
+              ],
+              "met": 7.5
+            },
+            {
+              "sets": 1,
+              "reps": "4 × 75m",
+              "restSec": 30,
+              "note": "Leave the wall smoothly; keep technique consistent",
+              "id": "swim-backstroke",
+              "name": "Backstroke",
+              "muscles": [
+                "back",
+                "shoulders"
+              ],
+              "equipment": [
+                "pool"
+              ],
+              "met": 7.5
+            }
+          ]
+        },
+        {
+          "day": 2,
+          "title": "Aerobic Swim",
+          "estimatedMin": 30,
+          "estimatedKcal": 14,
+          "hkActivityType": "swimming",
+          "hkActivityValue": 82,
+          "watchIcon": "figure.pool.swim",
+          "warmup": "200m easy swim + 4 × 25m technique drill",
+          "cooldown": "100m relaxed swim + easy breathing",
+          "blocks": [
+            {
+              "sets": 1,
+              "reps": "4 × 50m",
+              "restSec": 30,
+              "note": "Leave the wall smoothly; keep technique consistent",
+              "id": "swim-freestyle-easy",
+              "name": "Easy Freestyle",
+              "muscles": [
+                "full-body",
+                "shoulders"
+              ],
+              "equipment": [
+                "pool"
+              ],
+              "met": 7
+            },
+            {
+              "sets": 1,
+              "reps": "6 × 50m",
+              "restSec": 30,
+              "note": "Leave the wall smoothly; keep technique consistent",
+              "id": "swim-kickboard",
+              "name": "Kickboard Freestyle",
+              "muscles": [
+                "legs",
+                "core"
+              ],
+              "equipment": [
+                "pool"
+              ],
+              "met": 7.5
+            },
+            {
+              "sets": 1,
+              "reps": "4 × 75m",
+              "restSec": 30,
+              "note": "Leave the wall smoothly; keep technique consistent",
+              "id": "swim-backstroke",
+              "name": "Backstroke",
+              "muscles": [
+                "back",
+                "shoulders"
+              ],
+              "equipment": [
+                "pool"
+              ],
+              "met": 7.5
+            }
+          ]
+        },
+        {
+          "day": 3,
+          "title": "Interval Swim",
+          "estimatedMin": 30,
+          "estimatedKcal": 14,
+          "hkActivityType": "swimming",
+          "hkActivityValue": 82,
+          "watchIcon": "figure.pool.swim",
+          "warmup": "200m easy swim + 4 × 25m technique drill",
+          "cooldown": "100m relaxed swim + easy breathing",
+          "blocks": [
+            {
+              "sets": 1,
+              "reps": "4 × 50m",
+              "restSec": 30,
+              "note": "Leave the wall smoothly; keep technique consistent",
+              "id": "swim-freestyle-easy",
+              "name": "Easy Freestyle",
+              "muscles": [
+                "full-body",
+                "shoulders"
+              ],
+              "equipment": [
+                "pool"
+              ],
+              "met": 7
+            },
+            {
+              "sets": 1,
+              "reps": "6 × 50m",
+              "restSec": 30,
+              "note": "Leave the wall smoothly; keep technique consistent",
+              "id": "swim-kickboard",
+              "name": "Kickboard Freestyle",
+              "muscles": [
+                "legs",
+                "core"
+              ],
+              "equipment": [
+                "pool"
+              ],
+              "met": 7.5
+            },
+            {
+              "sets": 1,
+              "reps": "4 × 75m",
+              "restSec": 30,
+              "note": "Leave the wall smoothly; keep technique consistent",
+              "id": "swim-backstroke",
+              "name": "Backstroke",
+              "muscles": [
+                "back",
+                "shoulders"
+              ],
+              "equipment": [
+                "pool"
+              ],
+              "met": 7.5
+            }
+          ]
+        }
+      ],
+      "agentReasoning": [
+        "Goal detected: swimming (beginner, 3x30min).",
+        "Swimming-only mode: every session uses pool-based swim drills or intervals.",
+        "Pool requirement: pool.",
+        "Swim split chosen for 3d: Technique Swim / Aerobic Swim / Interval Swim.",
+        "Distance and rest scale for beginner swimmers and 30 minutes.",
+        "No injury flags found."
+      ],
+      "cloudKitRecordType": "ForgeWorkout",
+      "version": 1,
+      "ownerId": "user_3JksR9ddLkJZHfbGRp34wFxbWrW",
+      "ownerEmail": "user_3JksR9ddLkJZHfbGRp34wFxbWrW@clerk.local",
+      "status": "draft"
+    },
+    {
       "id": "w_muewnl4q",
       "createdAt": "2026-09-24T02:20:54.842Z",
       "profile": {
@@ -1200,5 +1418,8 @@
     }
   ],
   "pairingCodes": [],
-  "devices": []
+  "devices": [],
+  "shares": [],
+  "templates": [],
+  "completions": []
 }

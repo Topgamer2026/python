@@ -7,6 +7,7 @@
     "dev": "node server/src/index.js",
     "start": "node server/src/index.js",
     "build:web": "npm --prefix web install && npm --prefix web run build",
+    "test": "node --test server/test/",
     "setup": "npm install && npm --prefix web install"
   },
   "dependencies": {
@@ -14,6 +15,7 @@
     "@clerk/react": "^6.17.0",
     "@clerk/shared": "^4.34.0",
     "@clerk/themes": "^2.4.57",
+    "@garmin/fitsdk": "^21.217.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",

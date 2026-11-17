@@ -1,0 +1,52 @@
+Workflow
+Auto Free
+Space Bunny Alpha (new) [img/vid]
+Poolside: Laguna S 2.1
+NVIDIA: Nemotron 3 Ultra
+Dots Studio: Dots3-Note Preview [img]
+inclusionAI: Ling 3.0 Flash Sante
+inclusionAI: Ling 3.0 Flash Fin
+Qwen: Qwen3.8 27B [img/vid]
+LiquidAI: LFM2.5-2.6B
+NVIDIA: Nemotron 3.5 Lightning
+Thinking Machines: Inkling Small [img/aud]
+Poolside: Laguna XS 2.1
+Cohere: North Mini Code
+NVIDIA: Nemotron 3 Nano Omni [img/vid/aud]
+NVIDIA: Nemotron 3 Super
+OpenRouter Free Models Router [img]
+StepFun: Step 3.7 Flash [img]
+?
+Login
+CHAT
+Clear
+Describe the workout you want, and I'll help you build it.
+Pool swim workout: warm up 200m easy, then 8x50m freestyle with 20 seconds rest, cool down 100m easy. Beginner, 30 minutes.
+
+(generating workout...)
+
+Send
+Preview
+Saved
+Stats
+Feed
+Community
+Beginner 700m Pool Swim
+Download
+Swimming
+Indoor
+Warm Up — Easy Freestyle
+Goal:
+200 Meters
+Block 1
+x 7
+WORK
+50 Meters — Freestyle
+RECOVERY
+00:00:20 — Rest
+Block 2
+WORK
+50 Meters — Freestyle
+Cool Down — Easy Freestyle
+Goal:
+100 Meters
