@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -19,7 +19,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The workflow token may be allowed to enable Pages; if the account
+      # restricts that, continue so the gh-pages branch still gets published.
       - name: Enable GitHub Pages with the Actions source
+        id: enable-pages
+        continue-on-error: true
         uses: actions/configure-pages@v5
         with:
           enablement: true
@@ -37,6 +41,25 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist
+
+  # Always publish to gh-pages too, so enabling Pages with "Deploy from a
+  # branch" works with a single click in repository settings.
+  branch:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          path: .pages-artifact
+      - name: Unpack Pages artifact
+        run: tar -xf .pages-artifact/artifact.tar -C .pages-artifact && rm .pages-artifact/artifact.tar
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: .pages-artifact
+          publish_branch: gh-pages
+          keep_files: false
 
   deploy:
     needs: build
