@@ -12,7 +12,8 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "@garmin/fitsdk": "^21.217.0",
-    "@supabase/supabase-js": "^2.44.0"
+    "@supabase/supabase-js": "^2.44.0",
+    "wouter": "^3.11.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.1",
