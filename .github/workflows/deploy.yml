@@ -63,6 +63,9 @@ jobs:
 
   deploy:
     needs: build
+    # Some sandboxed tokens cannot enable Pages; the gh-pages branch above is
+    # always published, so a red deploy here does not mean the site is missing.
+    continue-on-error: true
     runs-on: ubuntu-latest
     environment:
       name: github-pages

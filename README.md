@@ -59,8 +59,19 @@ VITE_STATIC=true VITE_BASE=/python/ npm --prefix web run build
 writes `404.html` (deep-link fallback for `/watch/<code>`) and `.nojekyll`.
 
 Deployment is automated by `.github/workflows/deploy.yml`: every push to
-`main` installs deps, builds with those flags and publishes `web/dist` with
-`actions/deploy-pages`. Pages must be set to source **GitHub Actions**.
+`main` installs deps, builds with those flags, publishes the built files to the
+`gh-pages` branch and also attempts an `actions/deploy-pages` release. The
+site is therefore ready for either Pages source:
+
+- **Deploy from a branch** → select `gh-pages` / `(root)` (no further work).
+- **GitHub Actions** → select that source and the deploy job will publish
+  directly.
+
+> Enabling GitHub Pages in **Settings → Pages** requires an account token with
+> Pages/repository-admin permission. The Codespaces token used during setup
+> does not have that permission, so this one settings click must be done by a
+> user with full access: https://github.com/Topgamer2026/python/settings/pages
+> Once enabled, the URL is https://topgamer2026.github.io/python/
 
 Storage caveat: on the static build, accounts and plans are per-browser
 (`localStorage`), not synced across devices. Share URLs are self-contained so
