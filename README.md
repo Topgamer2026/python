@@ -60,24 +60,17 @@ writes `404.html` (deep-link fallback for `/watch/<code>`) and `.nojekyll`.
 
 Deployment is automated by `.github/workflows/deploy.yml`: every push to
 `main` installs deps, builds with those flags, publishes the built files to the
-`gh-pages` branch and also attempts an `actions/deploy-pages` release. The
-site is therefore ready for either Pages source:
-
-- **Deploy from a branch** → select `gh-pages` / `(root)` (no further work).
-- **GitHub Actions** → select that source and the deploy job will publish
-  directly.
-
-> Enabling GitHub Pages in **Settings → Pages** requires an account token with
-> Pages/repository-admin permission. The Codespaces token used during setup
-> does not have that permission, so this one settings click must be done by a
-> user with full access: https://github.com/Topgamer2026/python/settings/pages
-> Once enabled, the URL is https://topgamer2026.github.io/python/
+`gh-pages` branch and releases them with `actions/deploy-pages` (Pages source:
+**GitHub Actions**). The live site is
+**https://topgamer2026.github.io/python/**
 
 Storage caveat: on the static build, accounts and plans are per-browser
 (`localStorage`), not synced across devices. Share URLs are self-contained so
 the Watch view still works cross-device. The deterministic planner always works
-offline; the keyless AI and web search providers depend on their own CORS
-policies and gracefully fall back when a browser blocks them.
+offline. The keyless web search providers (Tavily, Firecrawl, Exa, …) allow
+browser CORS and work on Pages; the Kilo AI gateway currently does not send
+CORS headers, so a browser falls back to the built-in planner there. The local
+full-stack server uses the AI path normally.
 
 ## API
 
