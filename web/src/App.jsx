@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Route, Switch, useLocation } from 'wouter'
-import { SignIn, SignUp, useClerk, useUser } from '@clerk/react'
+import { SignIn, SignUp, useClerk, useUser } from './auth.jsx'
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '')
 
 function headers() {
-  const h = { 'Content-Type': 'application/json' }
-  const demo = localStorage.getItem('forge-demo-email')
-  if (demo) h['x-demo-email'] = demo
-  return h
+  return { 'Content-Type': 'application/json' }
 }
 
 // Read a fetch Response as JSON, but never blow up with "<!doctype" errors:
@@ -32,6 +29,60 @@ function apiErrorMessage(body, res) {
     return 'This server is running older code without this feature. Restart/redeploy the server, reload the page, and try again.'
   }
   return err
+}
+
+// Read one SSE frame (`event:` + `data:` lines) from the generation stream.
+function parseSseFrame(frame) {
+  let event = 'message'
+  let data = ''
+  for (const line of frame.split(/\r?\n/)) {
+    if (line.startsWith('event:')) event = line.slice(6).trim()
+    else if (line.startsWith('data:')) data += (data ? '\n' : '') + line.slice(5).trimStart()
+  }
+  if (!data.trim()) return null
+  try { return { event, payload: JSON.parse(data) } } catch { return null }
+}
+
+// Stream the AI plan from the server. Resolves on the `result` event; callers
+// can retry the classic endpoint when the server doesn't support streaming.
+async function streamAgentGenerate(payload, { onProgress, signal } = {}) {
+  const res = await fetch('/api/agent/generate/stream', {
+    method: 'POST', headers: headers(), body: JSON.stringify(payload), signal,
+  })
+  if (!res.ok) {
+    const body = await readJson(res).catch(() => ({}))
+    const err = new Error(apiErrorMessage(body, res))
+    if (res.status === 404) err.supportsFallback = true
+    throw err
+  }
+  if (!res.body || !String(res.headers.get('content-type') || '').includes('text/event-stream')) {
+    const err = new Error('This server does not support streaming.')
+    err.supportsFallback = true
+    throw err
+  }
+
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let result = null
+  function consume(frame) {
+    const parsed = parseSseFrame(frame)
+    if (!parsed) return
+    if (parsed.event === 'result') { result = parsed.payload; return }
+    if (parsed.event === 'error') throw new Error(parsed.payload.error || 'The AI stream failed.')
+    onProgress?.(parsed.event, parsed.payload)
+  }
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const frames = buffer.split(/\r?\n\r?\n/)
+    buffer = frames.pop() ?? ''
+    for (const frame of frames) consume(frame)
+  }
+  if (buffer.trim()) consume(buffer)
+  if (!result) throw new Error('The stream ended before the plan was ready.')
+  return result
 }
 
 function WorkoutFileDownload({ session }) {
@@ -133,7 +184,6 @@ function WorkoutChatReply({ workout }) {
 }
 
 function SwimPlanApp() {
-  const [demoEmail, setDemoEmail] = useState(localStorage.getItem('forge-demo-email') || '')
   const [prompt, setPrompt] = useState('')
   const [chatMessages, setChatMessages] = useState([
     { role: 'assistant', text: 'What kind of swim are we planning? Tell me your goal, available time, and experience level.' }
@@ -145,9 +195,13 @@ function SwimPlanApp() {
   const [workouts, setWorkouts] = useState([])
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [streamText, setStreamText] = useState('')
+  const [useWebSearch, setUseWebSearch] = useState(true)
   const { user, isLoaded } = useUser()
   const { signOut } = useClerk()
   const chatEndRef = useRef(null)
+  const abortRef = useRef(null)
 
   async function refreshList() {
     try {
@@ -158,47 +212,77 @@ function SwimPlanApp() {
     } catch (e) { setMsg(String(e.message || e)) }
   }
   useEffect(() => {
-    if (user?.id || demoEmail) refreshList()
-  }, [user?.id, demoEmail])
+    if (user?.id) refreshList()
+  }, [user?.id])
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [chatMessages, busy])
-  function oauth() {
-    window.location.assign(`${basePath}/sign-in`)
-  }
-
   async function generate() {
     const request = prompt.trim()
     if (!request) {
       setMsg('Type a workout request first.')
       return
     }
-    setBusy(true); setMsg('')
+    const controller = new AbortController()
+    abortRef.current = controller
+    const payload = {
+      prompt: request,
+      profile: { level, daysPerWeek: Number(days), minutesPerSession: Number(minutes), equipment: equipment.split(',').map(s => s.trim()).filter(Boolean) },
+      useWebSearch,
+    }
+    setBusy(true); setMsg(''); setStreamText('Connecting to the AI planner…')
     setChatMessages(messages => [...messages, { role: 'user', text: request }])
-    try {
-      const r = await fetch('/api/agent/generate', {
-        method: 'POST', headers: headers(),
-        body: JSON.stringify({ prompt: request, profile: { level, daysPerWeek: Number(days), minutesPerSession: Number(minutes), equipment: equipment.split(',').map(s => s.trim()).filter(Boolean) } })
-      })
-      const j = await readJson(r)
+
+    function finish(j) {
       if (j.error) {
         setMsg(j.error)
         setChatMessages(messages => [...messages, { role: 'assistant', text: j.error }])
       } else {
         setChatMessages(messages => [...messages, {
           role: 'assistant',
-          text: `I made a ${j.workout.sessions.length}-day swim plan. Choose a session below to download its Apple .workout file.`,
+          text: `I made a ${j.workout.sessions.length}-day swim plan${j.source === 'local' ? ' (offline planner)' : ''}${j.webSearch ? ` with live web context from ${j.webSearch.provider}` : ''}. Choose a session below to download its Apple .workout file.`,
           workout: j.workout,
         }])
         setPrompt('')
         refreshList()
       }
+    }
+
+    try {
+      let result
+      try {
+        result = await streamAgentGenerate(payload, {
+          signal: controller.signal,
+          onProgress: (event, data) => {
+            if (event === 'status') setStreamText(data.message)
+            else if (event === 'delta') {
+              const titles = data.titles || []
+              setStreamText(`${titles.length ? `Writing ${titles.join(' · ')}` : 'Writing your plan'}… (${data.chars} characters)`)
+            } else if (event === 'search') setStreamText(`Web: ${data.provider} — ${data.count} source${data.count === 1 ? '' : 's'} found…`)
+            else if (event === 'fallback') setStreamText(`AI unavailable (${data.reason}); planning locally…`)
+          },
+        })
+      } catch (e) {
+        if (controller.signal.aborted) { setMsg('Generation stopped.'); return }
+        if (!e.supportsFallback) throw e
+        // Old server without the streaming route: use the original endpoint.
+        const r = await fetch('/api/agent/generate', {
+          method: 'POST', headers: headers(), body: JSON.stringify(payload),
+        })
+        finish(await readJson(r))
+        return
+      }
+      finish(result)
     } catch (e) {
-      const error = String(e)
+      if (controller.signal.aborted) { setMsg('Generation stopped.'); return }
+      const error = String(e.message || e)
       setMsg(error)
       setChatMessages(messages => [...messages, { role: 'assistant', text: `I couldn’t build that plan: ${error}` }])
+    } finally {
+      abortRef.current = null
+      setBusy(false)
+      setStreamText('')
     }
-    setBusy(false)
   }
 
   async function cloneWorkout(id) {
@@ -218,8 +302,8 @@ function SwimPlanApp() {
     } catch (e) { setMsg(String(e.message || e)) }
   }
 
-  const loggedIn = user?.primaryEmailAddress?.emailAddress || demoEmail
-  const signedIn = Boolean(user?.id || demoEmail)
+  const loggedIn = user?.primaryEmailAddress?.emailAddress
+  const signedIn = Boolean(user?.id)
 
   return (
     <>
@@ -229,22 +313,7 @@ function SwimPlanApp() {
             <div className="brand">SwimPlan<span>〰</span></div>
             <span className="pill">not signed in</span>
           </div>
-          <div className="card">
-            <h2>Sign in — Google or Apple</h2>
-            <p className="mut">Sign in to keep your swim plans saved, or use demo mode to try SwimPlan.</p>
-            <div className="row">
-              <button onClick={oauth}>Continue with Google</button>
-              <button onClick={oauth}>Continue with Apple</button>
-            </div>
-            <div style={{ marginTop: 12 }}>
-              <div className="k">Demo login</div>
-              <div className="row">
-                <input placeholder="you@email.com" value={demoEmail} onChange={e => setDemoEmail(e.target.value)} style={{ maxWidth: 280 }} />
-                <button className="ghost" onClick={() => { localStorage.setItem('forge-demo-email', demoEmail || 'demo@forge.app'); setMsg('Demo session saved.'); refreshList() }}>Use demo email</button>
-              </div>
-              <p className="mut">{msg}</p>
-            </div>
-          </div>
+          <SignIn />
         </div>
       )}
 
@@ -257,7 +326,8 @@ function SwimPlanApp() {
             </div>
             <div className="chat-account">
               <span>{loggedIn || 'Signed in'}</span>
-              <button className="account-button" onClick={() => { localStorage.removeItem('forge-demo-email'); setDemoEmail(''); signOut({ redirectUrl: basePath || '/' }) }}>Sign out</button>
+              <button className="account-button settings-button" onClick={() => setSettingsOpen(true)} aria-label="Open settings">⚙ Settings</button>
+              <button className="account-button" onClick={() => signOut()}>Sign out</button>
             </div>
           </header>
 
@@ -278,7 +348,8 @@ function SwimPlanApp() {
                   <span className="assistant-mark" aria-hidden="true">~</span>
                   <div className="chat-message-content">
                     <span className="message-label">SwimPlan</span>
-                    <p className="chat-message-text typing">Putting your swim plan together…</p>
+                    <p className="chat-message-text typing" role="status">{streamText || 'Putting your swim plan together…'}</p>
+                    <button className="stream-stop" type="button" onClick={() => abortRef.current?.abort()}>■ Stop</button>
                   </div>
                 </div>
               )}
@@ -305,15 +376,15 @@ function SwimPlanApp() {
                 </button>
               </div>
               <div className="chat-input-footer">
-                <details className="settings">
-                  <summary>Plan settings</summary>
-                  <div className="grid2">
-                    <div><div className="k">Level</div><select value={level} onChange={e => setLevel(e.target.value)}><option>beginner</option><option>intermediate</option><option>advanced</option></select></div>
-                    <div><div className="k">Pool access</div><input value={equipment} onChange={e => setEquipment(e.target.value)} /></div>
-                    <div><div className="k">Days / week</div><input type="number" min="1" max="6" value={days} onChange={e => setDays(e.target.value)} /></div>
-                    <div><div className="k">Minutes / session</div><input type="number" min="10" max="90" value={minutes} onChange={e => setMinutes(e.target.value)} /></div>
-                  </div>
-                </details>
+                <div className="chat-input-actions">
+                  <button className="settings-button" onClick={() => setSettingsOpen(true)}>⚙ Plan settings</button>
+                  <button
+                    className={`settings-button${useWebSearch ? ' web-on' : ''}`}
+                    onClick={() => setUseWebSearch(v => !v)}
+                    aria-pressed={useWebSearch}
+                    title="Search the web with keyless providers before planning"
+                  >🌐 Web {useWebSearch ? 'on' : 'off'}</button>
+                </div>
                 <span className="hint">Enter to send · Shift + Enter for a new line</span>
               </div>
               {msg && <p className="chat-status" role="status">{msg}</p>}
@@ -338,6 +409,27 @@ function SwimPlanApp() {
               </div>
             </details>
           </main>
+
+          {settingsOpen && (
+            <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}>
+              <div className="modal card" role="dialog" aria-modal="true" aria-label="Settings" onClick={e => e.stopPropagation()}>
+                <h2>Settings</h2>
+                <div className="k">Workout defaults</div>
+                <div className="grid2">
+                  <div><div className="k">Level</div><select value={level} onChange={e => setLevel(e.target.value)}><option>beginner</option><option>intermediate</option><option>advanced</option></select></div>
+                  <div><div className="k">Pool access</div><input value={equipment} onChange={e => setEquipment(e.target.value)} /></div>
+                  <div><div className="k">Days / week</div><input type="number" min="1" max="6" value={days} onChange={e => setDays(e.target.value)} /></div>
+                  <div><div className="k">Minutes / session</div><input type="number" min="10" max="90" value={minutes} onChange={e => setMinutes(e.target.value)} /></div>
+                </div>
+                <div className="account-info">
+                  <div className="k">Account</div>
+                  <div>{loggedIn}</div>
+                  <p className="mut">Stored locally in SQLite on this machine.</p>
+                </div>
+                <button onClick={() => setSettingsOpen(false)}>Done</button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </>
@@ -405,7 +497,7 @@ function SendToWatch({ workout }) {
           <>
             <div className="big-code" aria-label="Watch code">{share.code}</div>
             <p className="mut">On your Watch (WiFi/cellular ON): open <b>{`${window.location.host}/watch`}</b>, type this code — or open this link:</p>
-            <p className="watch-link"><Link href={`/watch/${share.code}`}>{share.url || `/watch/${share.code}`}</Link></p>
+            <p className="watch-link"><Link href={share.url || `/watch/${share.code}`}>{share.url || `/watch/${share.code}`}</Link></p>
             <div className="row">
               <button className="ghost" onClick={() => copyText(share.code, 'Code copied.')}>Copy code</button>
               <button className="ghost" onClick={() => copyText(share.url || `${window.location.origin}/watch/${share.code}`, 'Link copied. Email or message it to yourself, then open it on the Watch.')}>Copy link</button>

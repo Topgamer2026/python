@@ -140,6 +140,10 @@ a{color:var(--acc)}
   text-transform:none;
 }
 .typing{color:#727984}
+.typing[role=status]:after{content:"";display:inline-block;width:6px;height:6px;margin-left:6px;border-radius:50%;background:#3b5bdb;animation:typingPulse 1s ease-in-out infinite}
+@keyframes typingPulse{0%,100%{opacity:.25}50%{opacity:1}}
+.stream-stop{margin-top:8px;padding:4px 9px;border:1px solid #dce1e8;border-radius:8px;background:#fff;color:#69717d;font-size:11px;cursor:pointer}
+.stream-stop:hover{border-color:#b9c1cf;color:#384a80}
 .chat-workout-plan{display:grid;gap:12px;margin-top:16px}
 .chat-workout-session{
   overflow:hidden;
@@ -254,6 +258,8 @@ a{color:var(--acc)}
 }
 .chat-app .composer .send-button:disabled{background:#c7ccd6;color:#fff;opacity:1}
 .chat-input-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px 0}
+.chat-input-actions{display:flex;align-items:center;gap:8px}
+.settings-button.web-on{border-color:var(--acc);color:var(--acc);background:#f4f9ff}
 .chat-app .settings{margin:0;border:0;padding:0}
 .chat-app .settings summary{margin:0;color:#69717d;font-size:12px}
 .chat-app .settings[open]{position:relative}
@@ -310,3 +316,25 @@ a{color:var(--acc)}
 @media(max-width:760px){.blk-grid{grid-template-columns:1fr 1fr}}
 .daybtn.on{outline:2px solid var(--acc)}
 .file-credit{font-size:12px}
+
+/* Local account auth */
+.auth-form{max-width:440px;margin:24px auto}
+.auth-form .field{display:block;margin:14px 0}
+.auth-form .field span{display:block;font-size:12px;color:var(--mut);margin-bottom:6px;text-transform:uppercase;letter-spacing:.06em}
+.auth-form .field input{width:100%}
+.auth-error{color:#f87171;font-size:13px;margin:10px 0}
+.auth-form a{color:var(--acc);text-decoration:underline}
+
+/* Settings button + dialog */
+.settings-button{cursor:pointer;background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;color:#272c35;font-weight:600}
+.chat-topbar .settings-button{border-color:#e0e4eb}
+.modal-backdrop{position:fixed;inset:0;background:rgba(5,8,14,.6);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
+.modal{width:min(480px,100%);margin:0;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.modal h2{margin:0 0 10px}
+.modal .grid2{margin:10px 0 16px}
+.modal .grid2 .k{margin-bottom:4px;color:#747c88}
+.account-info{padding:14px 0;border-top:1px solid #e0e4eb;margin-bottom:14px}
+.account-info .k{margin-bottom:4px;color:#747c88}
+.account-info p{margin:4px 0 0}
+.chat-app .modal,.chat-app .modal h2,.chat-app .modal .k,.chat-app .modal .mut,.chat-app .modal .account-info,.chat-app .modal .account-info div{color:var(--txt)}
+.chat-app .modal .k,.chat-app .modal .account-info .k,.chat-app .modal .mut{color:var(--mut)}

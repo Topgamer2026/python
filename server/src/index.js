@@ -1,53 +1,90 @@
 import express from "express";
 import cors from "cors";
 import path from "node:path";
+import crypto from "node:crypto";
 import dotenv from "dotenv";
-import { clerkMiddleware, getAuth } from "@clerk/express";
-import { publishableKeyFromHost } from "@clerk/shared/keys";
-import { generateWorkout } from "./agent.js";
+import { generateWorkout, generateWorkoutWithAI, streamWorkoutWithAI } from "./agent.js";
+import { webSearch } from "./webSearch.js";
 import { load, save, createPairingCode, claimPairingCode } from "./store.js";
 import { sessionToFileInput, encodeWorkoutFile, workoutFilename } from "./workoutFile.js";
 import { sessionToFitInput, encodeFitWorkout, fitFilename } from "./fitFile.js";
 import { pushToCloudKit, cloudKitConfigured, toCloudKitCompletionRecord } from "./cloudkit.js";
-import { userFromRequest, authConfigured } from "./auth.js";
-import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from "./middlewares/clerkProxyMiddleware.js";
+import { createUser, getUserByEmail, createSession } from "./store.js";
+import {
+  hashPassword, verifyPassword, newSessionToken, sessionExpiry,
+  tokenFromRequest, userFromRequest, clearSession,
+  sessionCookie, expiredCookie, authConfigured,
+} from "./auth.js";
 
 dotenv.config();
 const app = express();
 
-// The Clerk proxy must be mounted before body parsers so its raw responses stream correctly.
-app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
+// Behind the Codespaces/HTTPS proxy, use X-Forwarded-* for correct URLs/cookies.
+app.set("trust proxy", 1);
+
+// Fully local: no external auth provider or proxy is required.
 app.use(cors({ credentials: true, origin: true }));
-app.use(clerkMiddleware((req) => ({
-  publishableKey: publishableKeyFromHost(getClerkProxyHost(req) || "", process.env.CLERK_PUBLISHABLE_KEY),
-})));
 app.use(express.json({ limit: "1mb" }));
 
 // ---------- helpers ----------
-function requireUser(req, res, next) {
-  const db = load();
-  const clerkAuth = getAuth(req);
-  const userId = clerkAuth?.userId || clerkAuth?.sessionClaims?.sub;
-  const claims = clerkAuth?.sessionClaims || {};
-  const user = userId
-    ? {
-        id: userId,
-        email: claims.email || claims.email_address || `${userId}@clerk.local`,
-        provider: "clerk",
-        demo: false,
-      }
-    : userFromRequest(req, db);
-  if (!user) return res.status(401).json({ error: "Not signed in. Sign in with Google/Apple on your computer, or use demo mode." });
+async function requireUser(req, res, next) {
+  const user = await userFromRequest(req);
+  if (!user) return res.status(401).json({ error: "Sign in to continue." });
   req.user = user;
-  req.db = db;
+  req.db = load();
   next();
 }
+
+// ---------- real auth ----------
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+app.post("/api/auth/register", async (req, res) => {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const password = String(req.body?.password || "");
+  const name = String(req.body?.name || "").trim().slice(0, 80);
+  if (!EMAIL_RE.test(email)) return res.status(400).json({ error: "Enter a valid email address." });
+  if (password.length < 8) return res.status(400).json({ error: "Password must be at least 8 characters." });
+  if (getUserByEmail(email)) return res.status(409).json({ error: "An account with that email already exists." });
+
+  const id = "u_" + crypto.randomUUID();
+  const passwordHash = await hashPassword(password);
+  const user = createUser({ id, email, passwordHash, name });
+  const token = newSessionToken();
+  const expires = sessionExpiry();
+  createSession(token, id, expires);
+  res.setHeader("Set-Cookie", sessionCookie(token, expires));
+  res.status(201).json({ user, token });
+});
+
+app.post("/api/auth/login", async (req, res) => {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const password = String(req.body?.password || "");
+  const record = getUserByEmail(email);
+  if (!record || !(await verifyPassword(password, record.password_hash))) {
+    return res.status(401).json({ error: "Email or password is incorrect." });
+  }
+  const token = newSessionToken();
+  const expires = sessionExpiry();
+  createSession(token, record.id, expires);
+  res.setHeader("Set-Cookie", sessionCookie(token, expires));
+  res.json({ user: { id: record.id, email: record.email, name: record.name }, token });
+});
+
+app.post("/api/auth/logout", (req, res) => {
+  clearSession(req);
+  res.setHeader("Set-Cookie", expiredCookie());
+  res.json({ ok: true });
+});
+
+app.get("/api/auth/me", async (req, res) => {
+  res.json({ user: await userFromRequest(req) });
+});
 
 // ---------- public meta ----------
 app.get("/api/meta", (req, res) => {
   res.json({
-    app: "SwimPlan — web-only swimming workout generator",
-    auth: { configured: authConfigured, provider: "Replit-managed Clerk", mode: authConfigured ? "managed Google/Apple OAuth" : "demo" },
+    app: "SwimPlan — local swimming workout generator",
+    auth: { configured: authConfigured, provider: "local SQLite accounts", mode: "email + password (scrypt), httpOnly session cookie" },
     appleWatch: {
       supported: true,
       how: "web-view",
@@ -69,23 +106,120 @@ app.get("/api/meta", (req, res) => {
         workflow: "Download-and-import flow inspired by Workflow, an app powered by Code Canvas Complete: https://code-canvas-complete-production.up.railway.app",
       },
     },
-    agent: { type: "own-built (no external LLM key needed)", endpoint: "POST /api/agent/generate { prompt, profile }" },
+    agent: {
+      type: "Kilo Gateway free lane (keyless, streamed) with local deterministic fallback",
+      storage: "SQLite (local file)",
+      endpoint: "POST /api/agent/generate { prompt, profile }",
+      streamEndpoint: "POST /api/agent/generate/stream { prompt, profile, useWebSearch? } → SSE events: status, search, delta, fallback, result, error",
+      webSearch: {
+        endpoint: "POST /api/web-search { query, maxResults? } → { results, provider, attempts }",
+        providers: "Tavily → Firecrawl → Parallel → Exa → DuckDuckGo (keyless, automatic fallback)",
+        integrated: "Set useWebSearch: true on generation calls to add live web context to the AI prompt.",
+      },
+    },
   });
 });
 
+// ---------- keyless web search ----------
+// Direct access for the browser; generation uses the same module internally.
+app.post("/api/web-search", requireUser, async (req, res) => {
+  const query = String(req.body?.query || "").trim();
+  if (!query) return res.status(400).json({ error: "Enter a search query." });
+  const maxResults = Math.min(10, Math.max(1, Number(req.body?.maxResults) || 5));
+  try {
+    const { results, provider, attempts } = await webSearch(query, { maxResults });
+    res.json({ results, provider, attempts });
+  } catch (err) {
+    res.status(502).json({ error: `Web search unavailable: ${err.message}` });
+  }
+});
+
 // ---------- agent ----------
-app.post("/api/agent/generate", requireUser, (req, res) => {
+function generatedArgs(req) {
   const { prompt = "", profile = {} } = req.body || {};
   if (!prompt && Object.keys(profile).length === 0) {
-    return res.status(400).json({ error: "Tell the swim planner something, e.g. '3 swim days, freestyle endurance, 30 min'." });
+    return { error: "Tell the swim planner something, e.g. '3 swim days, freestyle endurance, 30 min'." };
   }
-  const workout = generateWorkout({ prompt, profile: { ...profile, email: req.user.email }, user: { weightKg: Number(req.body?.weightKg) || 75 } });
+  return {
+    args: {
+      prompt,
+      profile: { ...profile, email: req.user.email },
+      user: { weightKg: Number(req.body?.weightKg) || 75 },
+      useWebSearch: req.body?.useWebSearch === true,
+    },
+  };
+}
+
+function saveGeneratedWorkout(req, workout) {
   const db = req.db;
   db.workouts = db.workouts || [];
   db.workouts.unshift({ ...workout, ownerId: req.user.id, ownerEmail: req.user.email, status: "draft" });
   db.workouts = db.workouts.slice(0, 100);
   save(db);
-  res.json({ workout, owner: req.user });
+}
+
+app.post("/api/agent/generate", requireUser, async (req, res) => {
+  const input = generatedArgs(req);
+  if (input.error) return res.status(400).json({ error: input.error });
+  let workout;
+  let source = "local";
+  try {
+    workout = await generateWorkoutWithAI(input.args);
+    source = "kilo-free";
+  } catch (err) {
+    console.warn(`AI generation unavailable (${err.message}); using local planner.`);
+    workout = generateWorkout(input.args);
+  }
+  saveGeneratedWorkout(req, workout);
+  res.json({ workout, owner: req.user, source });
+});
+
+// Server-sent events: stream AI progress, then the finished workout. Same
+// prompt/saving/fallback rules as the non-streaming route above.
+app.post("/api/agent/generate/stream", requireUser, async (req, res) => {
+  const input = generatedArgs(req);
+  if (input.error) return res.status(400).json({ error: input.error });
+
+  res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no"); // don't let a reverse proxy buffer the stream
+  res.flushHeaders?.();
+
+  const send = (event, data) => {
+    if (res.writableEnded || res.destroyed) return;
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+  const controller = new AbortController();
+  // `res` closes when the client disconnects; `req` closes after the body is read.
+  res.on("close", () => { if (!res.writableEnded) controller.abort(); });
+  const heartbeat = setInterval(() => {
+    if (!res.writableEnded && !res.destroyed) res.write(": ping\n\n");
+  }, 15000);
+
+  try {
+    let result;
+    try {
+      result = await streamWorkoutWithAI({
+        ...input.args, signal: controller.signal,
+        onProgress: (event) => {
+          if (event.type === "status" || event.type === "search" || event.type === "delta") send(event.type, event);
+        },
+      });
+    } catch (err) {
+      if (controller.signal.aborted) return; // client went away; nothing left to send
+      console.warn(`Streaming AI unavailable (${err.message}); using local planner.`);
+      send("fallback", { reason: err.message });
+      result = { workout: generateWorkout(input.args), source: "local" };
+    }
+    saveGeneratedWorkout(req, result.workout);
+    send("result", { ...result, owner: req.user });
+  } catch (err) {
+    send("error", { error: `Could not build that plan: ${err.message}` });
+  } finally {
+    clearInterval(heartbeat);
+    res.end();
+  }
 });
 
 // ---------- share codes: computer generates, Watch opens (no sign-in, no phone) ----------
@@ -111,7 +245,7 @@ app.post("/api/workouts/:id/share", requireUser, (req, res) => {
   const db = req.db;
   const w = (db.workouts || []).find((x) => x.id === req.params.id);
   if (!w) return res.status(404).json({ error: "Workout not found" });
-  if (!(w.ownerId === req.user.id || w.ownerEmail === req.user.email || req.user.demo)) {
+  if (!(w.ownerId === req.user.id || w.ownerEmail === req.user.email)) {
     return res.status(403).json({ error: "That plan belongs to a different account." });
   }
   db.shares = db.shares || [];
@@ -227,7 +361,7 @@ app.post("/api/workout-fit", requireUser, (req, res) => {
 // ---------- templates (saved builder blueprints, owner-scoped) ----------
 app.get("/api/templates", requireUser, (req, res) => {
   const all = req.db.templates || [];
-  const mine = all.filter((t) => t.ownerId === req.user.id || t.ownerEmail === req.user.email || req.user.demo);
+  const mine = all.filter((t) => t.ownerId === req.user.id || t.ownerEmail === req.user.email);
   res.json({ templates: mine });
 });
 
@@ -259,7 +393,7 @@ app.delete("/api/templates/:id", requireUser, (req, res) => {
   const i = (db.templates || []).findIndex((t) => t.id === req.params.id);
   if (i < 0) return res.status(404).json({ error: "Template not found" });
   const t = db.templates[i];
-  if (!(t.ownerId === req.user.id || t.ownerEmail === req.user.email || req.user.demo)) {
+  if (!(t.ownerId === req.user.id || t.ownerEmail === req.user.email)) {
     return res.status(403).json({ error: "That template belongs to a different account." });
   }
   db.templates.splice(i, 1);
@@ -269,7 +403,7 @@ app.delete("/api/templates/:id", requireUser, (req, res) => {
 
 // ---------- workouts ----------
 app.get("/api/workouts", requireUser, (req, res) => {
-  const mine = (req.db.workouts || []).filter((w) => w.ownerId === req.user.id || req.user.demo);
+  const mine = (req.db.workouts || []).filter((w) => w.ownerId === req.user.id);
   res.json({ workouts: mine });
 });
 
@@ -278,7 +412,7 @@ app.post("/api/workouts/:id/clone", requireUser, (req, res) => {
   const db = req.db;
   const w = (db.workouts || []).find((x) => x.id === req.params.id);
   if (!w) return res.status(404).json({ error: "Workout not found" });
-  if (!(w.ownerId === req.user.id || w.ownerEmail === req.user.email || req.user.demo)) {
+  if (!(w.ownerId === req.user.id || w.ownerEmail === req.user.email)) {
     return res.status(403).json({ error: "That plan belongs to a different account." });
   }
   const copy = JSON.parse(JSON.stringify(w));
@@ -408,7 +542,7 @@ app.post("/api/watch/complete", (req, res) => {
 // Web history of done workouts (mirrors of the iCloud ForgeCompletion records)
 app.get("/api/completions", requireUser, (req, res) => {
   const all = req.db.completions || [];
-  const mine = all.filter((c) => c.userId === req.user.id || c.email === req.user.email || req.user.demo);
+  const mine = all.filter((c) => c.userId === req.user.id || c.email === req.user.email);
   res.json({ completions: mine });
 });
 
@@ -438,5 +572,5 @@ app.get("*", (req, res, next) => {
 
 const PORT = Number(process.env.PORT || 5000);
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`SwimPlan server on :${PORT} | auth=${authConfigured ? "clerk" : "demo"} | cloudkit=${cloudKitConfigured ? "configured" : "local-queue"}`);
+  console.log(`SwimPlan server on :${PORT} | auth=sqlite-users | storage=sqlite | cloudkit=${cloudKitConfigured ? "configured" : "local-queue"} | ai=kilo-free`);
 });

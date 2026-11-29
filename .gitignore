@@ -1,0 +1,16 @@
+# Secrets / local configuration
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+web/node_modules/
+
+# Local databases (the app recreates them from data/forge-data.json)
+data/*.sqlite
+data/*.sqlite-shm
+data/*.sqlite-wal
+
+# Editor / tool-local config
+.config/

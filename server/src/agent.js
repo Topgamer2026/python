@@ -1,7 +1,13 @@
-// Forge WorkoutAgent — fully local, own agent. No external LLM key required.
-// Pipeline: parse prompt -> infer profile -> select split -> pick exercises ->
-// dose sets/reps -> estimate duration/kcal -> package for Watch (HealthKit + CloudKit).
+// Forge WorkoutAgent — local-first workout planner.
+// AI path: Kilo Gateway free/keyless lane (no API key required).
+// Offline path: deterministic local generator below, used whenever the gateway
+// is unavailable, slow, or returns an unusable response.
 import { EXERCISES, EQUIPMENT_ALIASES } from "./exerciseDb.js";
+import { webSearch, formatWebContext } from "./webSearch.js";
+
+const KILO_URL = process.env.KILO_GATEWAY_URL || "https://ai-gateway.kilo.ai/api/v1/chat/completions";
+const KILO_MODEL = process.env.KILO_MODEL || "kilo-auto/free";
+const KILO_TIMEOUT_MS = Number(process.env.KILO_TIMEOUT_MS || 30000);
 
 function norm(s = "") {
   return s.toLowerCase();
@@ -197,4 +203,258 @@ export function generateWorkout({ prompt = "", profile: overrides = {}, user = {
     cloudKitRecordType: "ForgeWorkout",
     version: 1,
   };
+}
+
+// ---------- Keyless AI generation (Kilo Gateway free lane) ----------
+// The gateway works without an API key for free models. If a key is supplied
+// via env it is used, but it is never required. All plans stay swimming-only.
+function cleanJson(text) {
+  let s = String(text || "").trim();
+  s = s.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  const start = s.indexOf("{");
+  const end = s.lastIndexOf("}");
+  if (start >= 0 && end > start) s = s.slice(start, end + 1);
+  return JSON.parse(s);
+}
+
+function clamp(n, min, max, fallback) {
+  const v = Number(n);
+  return Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback;
+}
+
+function normalizeAiPlan(ai, base, profile, web = null) {
+  if (!ai || !Array.isArray(ai.sessions) || ai.sessions.length === 0) {
+    throw new Error("AI returned no sessions");
+  }
+  const count = Math.min(6, Math.max(1, profile.daysPerWeek));
+  const sessions = ai.sessions.slice(0, count).map((raw, i) => {
+    const fallback = base.sessions[i] || base.sessions[0];
+    const blocks = Array.isArray(raw.blocks) && raw.blocks.length
+      ? raw.blocks.slice(0, 8).map((b, j) => ({
+          id: `ai_${j}_${Math.random().toString(36).slice(2, 7)}`,
+          name: String(b.name || `Swim set ${j + 1}`).slice(0, 80),
+          sets: clamp(b.sets, 1, 20, 1),
+          reps: String(b.reps || "4 × 50m").slice(0, 60),
+          restSec: clamp(b.restSec, 0, 300, 20),
+          note: String(b.note || "Keep technique smooth").slice(0, 160),
+          muscles: ["cardiovascular", "full-body"],
+          equipment: ["pool"],
+          met: Number(b.met) > 0 ? Number(b.met) : 7,
+        }))
+      : fallback.blocks;
+    return {
+      day: i + 1,
+      title: String(raw.title || fallback.title).slice(0, 80),
+      estimatedMin: clamp(raw.estimatedMin, 10, 90, profile.minutes),
+      estimatedKcal: clamp(raw.estimatedKcal, 1, 2000, fallback.estimatedKcal),
+      hkActivityType: "swimming",
+      hkActivityValue: 82,
+      watchIcon: "figure.pool.swim",
+      warmup: String(raw.warmup || fallback.warmup).slice(0, 200),
+      cooldown: String(raw.cooldown || fallback.cooldown).slice(0, 200),
+      blocks,
+    };
+  });
+  while (sessions.length < count) {
+    const extra = base.sessions[sessions.length] || base.sessions[0];
+    sessions.push({ ...extra, day: sessions.length + 1 });
+  }
+  return {
+    ...base,
+    sessions,
+    profile: { ...base.profile, ...(ai.profile && typeof ai.profile === "object" ? ai.profile : {}) },
+    split: sessions.map((s) => s.title),
+    agentReasoning: [
+      `AI plan generated via Kilo Gateway free lane (${KILO_MODEL}, keyless).`,
+      Array.isArray(ai.agentReasoning) ? ai.agentReasoning.slice(0, 6).map((r) => String(r).slice(0, 200)) : [],
+      `Swimming-only: pool-based sessions, ${profile.daysPerWeek}d x ${profile.minutes}min.`,
+      web ? [`Live web context: ${web.count} source(s) via keyless ${web.provider} search.`] : [],
+    ].flat().filter(Boolean),
+    source: "kilo-free",
+  };
+}
+
+// Shared prompt so the streaming and non-streaming paths ask for the same plan.
+function aiMessages(prompt, parsed, attempt, web = null) {
+  const system = [
+    "You are a swimming workout planner. Return ONLY compact, valid JSON — no prose, no markdown, no code fences.",
+    "Shape: {\"profile\":{\"level\":\"beginner|intermediate|advanced\",\"daysPerWeek\":1-6,\"minutes\":10-90},\"sessions\":[{\"title\":string,\"estimatedMin\":number,\"warmup\":string,\"cooldown\":string,\"estimatedKcal\":number,\"blocks\":[{\"name\":string,\"sets\":number,\"reps\":string,\"restSec\":number,\"note\":string}]}]}",
+    "Exactly one session per requested day. Exactly 3 to 5 blocks per session. Keep every note under 80 characters.",
+    "Swimming ONLY, pool equipment only. Blocks must be concrete swim sets (distance x reps, drills, kicks, pulls).",
+    "Respect requested duration, level and injury/avoid notes. Keep rest times realistic. Close all JSON brackets.",
+    ...(web ? ["Live web context may follow in the user message. Use it only when directly relevant; never switch away from swimming or copy long passages."] : []),
+  ].join(" ");
+  const userText = `Prompt: ${prompt}\nConstraints: ${JSON.stringify({ level: parsed.level, daysPerWeek: parsed.daysPerWeek, minutes: parsed.minutes, avoid: parsed.avoid })}${web ? `\n\n${web.text}` : ""}`;
+  return [
+    { role: "system", content: system },
+    { role: "user", content: attempt === 0 ? userText : `${userText}\nThe previous reply was not valid JSON. Output strict JSON only.` },
+  ];
+}
+
+function aiHeaders() {
+  const headers = { "Content-Type": "application/json" };
+  // Keyless by default; an optional key is only used if explicitly provided.
+  if (process.env.KILO_API_KEY) headers.Authorization = `Bearer ${process.env.KILO_API_KEY}`;
+  return headers;
+}
+
+// Fetch live, keyless web context for the planner. Search failures never block
+// workout generation: the AI simply falls back to its own knowledge.
+async function gatherWebContext(prompt, parsed, { signal, onProgress, enabled = false } = {}) {
+  if (!enabled) return null;
+  const query = `${prompt} swimming training workout plan`.trim();
+  onProgress?.({ type: "status", message: "Checking the web for current swim guidance…" });
+  try {
+    const result = await webSearch(query, {
+      maxResults: 3,
+      signal,
+      onAttempt: ({ provider, status }) => {
+        if (status === "rate_limited") {
+          onProgress?.({ type: "status", message: `${provider} search is busy — trying another source…` });
+        }
+      },
+    });
+    onProgress?.({
+      type: "search",
+      provider: result.provider,
+      count: result.results.length,
+      results: result.results.map((r) => ({ title: r.title, url: r.url })),
+    });
+    return { text: formatWebContext(result.results, result.provider), provider: result.provider, count: result.results.length };
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    onProgress?.({ type: "status", message: "Web search unavailable — planning with built-in knowledge…" });
+    return null;
+  }
+}
+
+// Session titles appear early in the streamed JSON — surface them as progress.
+export function extractTitles(text = "") {
+  const titles = [];
+  for (const m of String(text).matchAll(/"title"\s*:\s*"([^"\\]{1,80})"/g)) {
+    if (!titles.includes(m[1])) titles.push(m[1]);
+  }
+  return titles;
+}
+
+// Read an OpenAI-compatible SSE response body and return the assembled content.
+// Each event is `data: {...}` (or several data lines), ending with `data: [DONE]`.
+export async function parseSseDeltas(body, onDelta) {
+  if (!body) throw new Error("AI gateway returned no stream");
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let content = "";
+
+  function handleEvent(part) {
+    const dataLines = part.split(/\r?\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart());
+    if (!dataLines.length) return;
+    const data = dataLines.join("\n").trim();
+    if (!data || data === "[DONE]") return;
+    let payload;
+    try {
+      payload = JSON.parse(data);
+    } catch {
+      return; // ignore a malformed/keepalive chunk rather than dropping the plan
+    }
+    if (payload?.error) throw new Error(String(payload.error?.message || payload.error));
+    const delta = payload?.choices?.[0]?.delta?.content ?? payload?.choices?.[0]?.message?.content;
+    const text = Array.isArray(delta) ? delta.join("") : delta;
+    if (typeof text !== "string" || !text) return;
+    content += text;
+    onDelta?.(text, content);
+  }
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split(/\r?\n\r?\n/);
+      buffer = parts.pop() ?? "";
+      for (const part of parts) handleEvent(part);
+    }
+  } finally {
+    reader.releaseLock?.();
+  }
+  if (buffer.trim()) handleEvent(buffer);
+  return content;
+}
+
+// Streaming variant: emits progress events while the model writes the JSON,
+// then returns the same normalized workout shape as generateWorkoutWithAI.
+export async function streamWorkoutWithAI({ prompt = "", profile = {}, user = {}, onProgress, signal, useWebSearch = false } = {}) {
+  const base = generateWorkout({ prompt, profile, user });
+  const parsed = parsePrompt(prompt, profile);
+  const web = await gatherWebContext(prompt, parsed, { signal, onProgress, enabled: useWebSearch });
+  onProgress?.({ type: "status", message: "Connecting to the AI planner…" });
+
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt === 1) onProgress?.({ type: "status", message: "That draft had invalid JSON — retrying…" });
+    try {
+      const timeout = AbortSignal.timeout(KILO_TIMEOUT_MS);
+      const combined = signal ? AbortSignal.any([timeout, signal]) : timeout;
+      const res = await fetch(KILO_URL, {
+        method: "POST",
+        headers: { ...aiHeaders(), Accept: "text/event-stream" },
+        body: JSON.stringify({
+          model: KILO_MODEL,
+          messages: aiMessages(prompt, parsed, attempt, web),
+          temperature: attempt === 0 ? 0.3 : 0.1,
+          max_tokens: 8000,
+          stream: true,
+        }),
+        signal: combined,
+      });
+      if (!res.ok) throw new Error(`Kilo gateway HTTP ${res.status}`);
+      const content = await parseSseDeltas(res.body, (text, full) => {
+        onProgress?.({ type: "delta", text, chars: full.length, titles: extractTitles(full) });
+      });
+      if (!content.trim()) throw new Error("Kilo gateway returned no content");
+      return {
+        workout: normalizeAiPlan(cleanJson(content), base, parsed, web),
+        source: "kilo-free",
+        webSearch: web ? { provider: web.provider, count: web.count } : null,
+      };
+    } catch (err) {
+      lastError = err;
+      if (signal?.aborted) throw err; // the client hung up; don't start a retry
+    }
+  }
+  throw lastError || new Error("AI generation failed");
+}
+
+export async function generateWorkoutWithAI({ prompt = "", profile = {}, user = {}, useWebSearch = false } = {}) {
+  const base = generateWorkout({ prompt, profile, user });
+  const parsed = parsePrompt(prompt, profile);
+  const web = await gatherWebContext(prompt, parsed, { enabled: useWebSearch });
+
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const body = {
+        model: KILO_MODEL,
+        messages: aiMessages(prompt, parsed, attempt, web),
+        temperature: attempt === 0 ? 0.3 : 0.1,
+        max_tokens: 8000,
+      };
+      const res = await fetch(KILO_URL, {
+        method: "POST",
+        headers: aiHeaders(),
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(KILO_TIMEOUT_MS),
+      });
+      if (!res.ok) throw new Error(`Kilo gateway HTTP ${res.status}`);
+      const payload = await res.json();
+      const content = payload?.choices?.[0]?.message?.content;
+      if (!content) throw new Error("Kilo gateway returned no content");
+      return normalizeAiPlan(cleanJson(content), base, parsed, web);
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError || new Error("AI generation failed");
 }
