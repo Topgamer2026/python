@@ -431,7 +431,7 @@ function SwimPlanApp() {
   const [prompt, setPrompt] = useState('')
   const [sport, setSport] = useState(savedSportId)
   const [chatMessages, setChatMessages] = useState([
-    { role: 'assistant', text: 'Pick a sport above, then tell me your goal, available time and experience level. I check that your request fits that sport before I build it.' }
+    { role: 'assistant', text: 'Pick a sport above, then tell me your goal, session length and experience level. I check that your request fits that sport before I build it.' }
   ])
   const [level, setLevel] = useState(() => {
     try {
@@ -803,7 +803,7 @@ function SwimPlanApp() {
                   <div><div className="k">Level</div><select value={level} onChange={e => setLevel(e.target.value)}><option>beginner</option><option>intermediate</option><option>advanced</option></select></div>
                   <div><div className="k">{sport === 'swimming' ? 'Pool access' : 'Equipment'}</div><input value={equipment} onChange={e => setEquipment(e.target.value)} /></div>
                   <div><div className="k">Days / week</div><input type="number" min="1" max="6" value={days} onChange={e => setDays(e.target.value)} /></div>
-                  <div><div className="k">Minutes / session</div><input type="number" min="10" max="90" value={minutes} onChange={e => setMinutes(e.target.value)} /></div>
+                  <div><div className="k">Workout length (min)</div><input type="number" min="10" max="90" value={minutes} onChange={e => setMinutes(e.target.value)} /></div>
                 </div>
                 <div className="theme-setting">
                   <div className="k">Appearance</div>

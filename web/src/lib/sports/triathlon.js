@@ -5,7 +5,7 @@ export default {
   label: "Triathlon",
   icon: "🏅",
   tagline: "Swim-bike-run bricks, transitions & race preparation",
-  hk: { hkActivityType: "multisport", hkActivityValue: 18, watchIcon: "figure.cross.training" },
+  hk: { hkActivityType: "multisport", hkActivityValue: 82, watchIcon: "figure.cross.training" },
   activity: "crossTraining",
   location: "outdoor",
   fit: { sport: "multisport", subSport: "brick" },

@@ -4,7 +4,7 @@ export default {
   label: "Walking",
   icon: "🚶",
   tagline: "Easy walks, brisk interval sets & long hikes",
-  hk: { hkActivityType: "walking", hkActivityValue: 49, watchIcon: "figure.walk" },
+  hk: { hkActivityType: "walking", hkActivityValue: 52, watchIcon: "figure.walk" },
   activity: "walking",
   location: "outdoor",
   fit: { sport: "walking", subSport: "casualWalking" },

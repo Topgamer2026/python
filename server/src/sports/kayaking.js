@@ -4,7 +4,7 @@ export default {
   label: "Kayaking",
   icon: "🛶",
   tagline: "Paddling intervals, technique & endurance on the water",
-  hk: { hkActivityType: "paddling", hkActivityValue: 62, watchIcon: "figure.kayaking" },
+  hk: { hkActivityType: "paddling", hkActivityValue: 31, watchIcon: "figure.kayaking" },
   activity: "crossTraining",
   location: "outdoor",
   fit: { sport: "paddling", subSport: "whitewater" },

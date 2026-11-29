@@ -528,7 +528,13 @@ app.post("/api/workout-fit", requireUser, (req, res) => {
 // ---------- templates (saved builder blueprints, owner-scoped) ----------
 app.get("/api/templates", requireUser, (req, res) => {
   const all = req.db.templates || [];
-  const mine = all.filter((t) => t.ownerId === req.user.id || t.ownerEmail === req.user.email);
+  // save() upserts by key, so rows added since the last write keep their old
+  // seq and load() returns them oldest-first. Sort on read and cap here too,
+  // so an older DB with rows above the 100-template write limit can't leak.
+  const mine = all
+    .filter((t) => t.ownerId === req.user.id || t.ownerEmail === req.user.email)
+    .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+    .slice(0, 100);
   res.json({ templates: mine });
 });
 
@@ -543,13 +549,18 @@ app.post("/api/templates", requireUser, async (req, res) => {
   const t = await withDb((db) => {
     db.templates = db.templates || [];
     const template = {
-      id: "t_" + Date.now().toString(36),
+      // Two templates created in the same millisecond must not overwrite each
+      // other: withDb()/save() upsert by id (keyFor() uses rec.id here).
+      id: "t_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8),
       name: String(name).slice(0, 80),
       spec: { warmup: spec.warmup || "", cooldown: spec.cooldown || "", estimatedMin: spec.estimatedMin || 30, blocks: spec.blocks.slice(0, 20), variables },
       ownerId: req.user.id, ownerEmail: req.user.email,
       createdAt: new Date().toISOString(),
     };
     db.templates.unshift(template);
+    // save() only upserts, so `.slice()` alone would leave evicted rows in
+    // SQLite forever. withDb() diffs the freshly loaded snapshot inside the
+    // lock and deletes the dropped keys in the same transaction as the upsert.
     db.templates = db.templates.slice(0, 100);
     return template;
   });
@@ -757,6 +768,10 @@ app.use("/api", (req, res) => {
 // ---------- serve web build (single-port deploy) ----------
 const WEB_DIST = path.join(process.cwd(), "web", "dist");
 app.use(express.static(WEB_DIST));
+// Pages builds use VITE_BASE=/python/, so their index.html requests
+// /python/assets/... . Serve that prefix from the same dist when the built
+// site is hosted at the root (e.g. behind a localhost:5000 tunnel).
+app.use("/python", express.static(WEB_DIST));
 app.get("*", (req, res, next) => {
   if (req.path.startsWith("/api/")) return next();
   // Missing bundled files (e.g. stale /assets/<hash>.js) must 404, not return

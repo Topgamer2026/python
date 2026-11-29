@@ -125,10 +125,14 @@ function pickExercises(profile, count) {
   const ranked = pool.map((e) => ({ e, s: scoreExercise(e, profile) }))
     .filter((x) => x.s > -1000)
     .sort((a, b) => b.s - a.s);
+  // Rotate the starting exercise by day so Technique / Aerobic / Interval
+  // days open with different sets instead of repeating the same three drills.
+  const start = ranked.length ? (Number(profile.dayIndex) || 0) % ranked.length : 0;
+  const rotated = start ? [...ranked.slice(start), ...ranked.slice(0, start)] : ranked;
   // diversify muscles: greedy
   const picked = [];
   const usedMuscles = new Set();
-  for (const { e } of ranked) {
+  for (const { e } of rotated) {
     if (picked.length >= count) break;
     const overlap = e.muscles.filter((m) => usedMuscles.has(m)).length;
     if (picked.length < 3 || overlap <= 1) {
@@ -136,7 +140,7 @@ function pickExercises(profile, count) {
       e.muscles.forEach((m) => usedMuscles.add(m));
     }
   }
-  for (const { e } of ranked) {
+  for (const { e } of rotated) {
     if (picked.length >= count) break;
     if (!picked.includes(e)) picked.push(e);
   }
@@ -230,7 +234,12 @@ export function generateWorkout({ prompt = "", profile: overrides = {}, user = {
     const blocks = fitBlocks(candidates, profile.minutes, sport.warmup, sport.cooldown, sport);
     if (blocks.trimmed && blocks.note) fitNotes.push(`Day ${i + 1}: ${blocks.note}`);
     const hk = hkActivityType(profile, title);
-    const kcal = Math.round(blocks.reduce((a, e) => a + (e.met || 5), 0) * (blocks.estimatedMin / 60) * ((user.weightKg || 75) / 60));
+    // Kcal = average MET × active minutes × (weight in kg / 60): a MET is
+    // kcal/kg/hour, so 7 MET for 30 min at 75 kg is ~260 kcal, not ~15.
+    const averageMet = blocks.length
+      ? blocks.reduce((sum, e) => sum + (Number(e.met) > 0 ? e.met : 5), 0) / blocks.length
+      : 5;
+    const kcal = Math.round(averageMet * blocks.estimatedMin * ((user.weightKg || 75) / 60));
     return {
       day: i + 1,
       title,

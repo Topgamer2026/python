@@ -5,7 +5,7 @@ export default {
   label: "HIIT",
   icon: "⚡",
   tagline: "Interval training, conditioning & fat loss",
-  hk: { hkActivityType: "highIntensityIntervalTraining", hkActivityValue: 74, watchIcon: "flame" },
+  hk: { hkActivityType: "highIntensityIntervalTraining", hkActivityValue: 63, watchIcon: "flame" },
   activity: "highIntensityIntervalTraining",
   location: "indoor",
   fit: { sport: "training", subSport: "hiit" },

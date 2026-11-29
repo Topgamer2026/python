@@ -245,12 +245,14 @@ const SPORT_ORDER = new Map(SPORTS.map((sport, index) => [sport.id, index]));
 const byScore = (a, b) => b[1] - a[1] || SPORT_ORDER.get(a[0]) - SPORT_ORDER.get(b[0]);
 
 // Apostrophes fold into the word ("don't" -> "dont") so negation survives
-// tokenisation. Clause breaks stop "no running, just swim" from also
-// negating "swim"; "but"/"just"/"only" act as the same kind of pivot.
+// tokenisation. Commas and contrast words such as "but" break a clause so
+// "no running, just swim" does not also negate "swim". "just"/"only"/"also"
+// stay as words: after a negation they signal an affirmative contrast
+// ("not just swimming but also running"), handled by negatedNearby().
 const CLAUSE_BREAK = "clausebreak";
 function promptWords(text) {
   return ` ${String(text || "").toLowerCase()
-    .replace(/[,;.!?]|\b(?:but|just|only|instead|rather|except|however|though)\b/g, ` ${CLAUSE_BREAK} `)
+    .replace(/[,;.!?]|\b(?:but|instead|rather|except|however|though)\b/g, ` ${CLAUSE_BREAK} `)
     .replace(/['’]/g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .trim()} `;
@@ -268,6 +270,16 @@ function nearby(text, count) {
   return (pivot >= 0 ? recent.slice(pivot + 1) : recent).join(" ");
 }
 
+// Only suppress a keyword when a nearby negation actually rules it out.
+// "not just swimming", "not only yoga" and "not also running" are affirmative
+// contrasts, so the negation must not disqualify the named sport.
+function negatedNearby(prefix, count = 6) {
+  const recent = nearby(prefix, count);
+  if (!NEGATION_RE.test(recent)) return false;
+  if (/\b(?:just|only|also)\b/.test(recent)) return false;
+  return true;
+}
+
 // Context words break ties for exercises shared by more than one sport
 // (currently "plank", owned by strength): gym/lift language means strength,
 // tabata/cardio language means HIIT. The small bonus only nudges prompts that
@@ -281,9 +293,26 @@ function analyzePrompt(text) {
   const t = promptWords(text);
   const scores = {};
   const negated = {};
+  // An explicit sport name ("hiit", "Pilates", "yoga", ...) is a stronger
+  // signal than shared drill words such as "plank" or "core". Collect those
+  // sports here and lift them above every keyword-only match below.
+  const explicit = new Set();
   for (const sport of SPORTS) {
     let score = 0;
     const ruledOut = new Set();
+    for (const label of [sport.id, sport.label.toLowerCase()]) {
+      const l = words(label).trim();
+      if (!l) continue;
+      let at = t.indexOf(` ${l} `);
+      while (at >= 0) {
+        const prefix = t.slice(0, at);
+        if (!negatedNearby(prefix) && !WARMUP_RE.test(nearby(prefix, 3))) {
+          explicit.add(sport.id);
+          break;
+        }
+        at = t.indexOf(` ${l} `, at + 1);
+      }
+    }
     for (const keyword of sport.keywords) {
       const k = words(keyword).trim();
       if (!k) continue;
@@ -292,7 +321,7 @@ function analyzePrompt(text) {
       const prefix = t.slice(0, at);
       // A negated keyword is remembered: it is not a match, and it must not
       // turn into a generic accept when the selected sport is the one ruled out.
-      if (NEGATION_RE.test(nearby(prefix, 6))) { ruledOut.add(k); continue; }
+      if (negatedNearby(prefix)) { ruledOut.add(k); continue; }
       // "easy walk cooldown" / "run warmup" describe a warm-up, not the sport.
       if (WARMUP_RE.test(nearby(prefix, 3))) continue;
       score += k.includes(" ") ? 3 : 1;
@@ -307,6 +336,13 @@ function analyzePrompt(text) {
   // prompts. The disciplines already scored individually; this bonus makes
   // triathlon the detectable sport without duplicating any keywords.
   if (["swimming", "cycling", "running"].every((id) => scores[id] > 0)) scores.triathlon += 5;
+  // Named sports outrank all keyword-only matches. Multiple explicit names
+  // stay tied ("not just swimming but also running") so the prompt validates
+  // for either discipline instead of silently dropping one of them.
+  if (explicit.size) {
+    const highest = Math.max(...Object.values(scores));
+    for (const id of explicit) scores[id] = highest + 2;
+  }
   return { scores, negated, text: t };
 }
 
@@ -440,7 +476,7 @@ export function validatePromptForSport(prompt = "", sportId = "swimming") {
 export function focusFromTitle(title = "") {
   const t = String(title).toLowerCase();
   if (/technique|form|drill|stroke|alignment|transition|posture|balance/.test(t)) return "technique";
-  if (/interval|sprint|hill|fartlek|speed|repeat|pyramid/.test(t)) return "interval";
+  if (/interval|sprint|hill|fartlek|speed|repeat|pyramid|climb/.test(t)) return "interval";
   if (/tempo|threshold|race/.test(t)) return "tempo";
   if (/long|endurance|aerobic|steady|zone 2/.test(t)) return "endurance";
   if (/recovery|easy|light|brick/.test(t)) return "recovery";
@@ -575,18 +611,45 @@ function shrinkRepetition(block, allowDistance = false) {
   return false;
 }
 
+// Scale or split one prescription until it fits a time budget. Unlike
+// scaleToBudget this also shrinks distance repeats (by reducing the leading
+// count, then the distance), and never changes the unit of a set.
+function fitRepetitionToBudget(block, reps, restSec, budget, sport) {
+  let best = { reps, minutes: blockMinutes(reps, restSec, sport) };
+  if (best.minutes <= budget) return best;
+  const scaled = scaleToBudget(reps, restSec, budget);
+  if (scaled !== reps) {
+    const minutes = blockMinutes(scaled, restSec, sport);
+    if (minutes < best.minutes) best = { reps: scaled, minutes };
+    if (best.minutes <= budget) return best;
+  }
+  const temp = { ...block, reps: best.reps, restSec, sets: setsOf(best.reps) };
+  for (let guard = 0; guard < 200 && blockMinutes(temp.reps, temp.restSec, sport) > budget; guard++) {
+    if (!shrinkRepetition(temp, true)) break;
+  }
+  const minutes = blockMinutes(temp.reps, temp.restSec, sport);
+  return minutes < best.minutes ? { reps: temp.reps, minutes } : best;
+}
+
+function warmCoolMinutes(warmup, cooldown, minutes) {
+  // Warm-up/cool-down consume at most 15% of the session each; long catalog
+  // defaults otherwise leave no room for actual work in short sessions.
+  const cap = Math.max(2, Math.round((Number(minutes) || 30) * 0.15));
+  return Math.min(textMinutes(warmup), cap) + Math.min(textMinutes(cooldown), cap);
+}
+
 // Fit a session to its time budget. Lowest-priority (last) blocks are dropped
 // first; prescriptions are shortened in place, never silently re-unitised.
 // Keep three blocks where possible, never fewer than two.
 export function fitBlocks(blocks = [], minutes = 30, warmup = "", cooldown = "", sport = null) {
   const list = (Array.isArray(blocks) ? blocks : []).map((b) => ({ ...b }));
   const requested = Math.min(90, Math.max(10, Number(minutes) || 30));
-  const fixed = textMinutes(warmup) + textMinutes(cooldown);
+  const fixed = warmCoolMinutes(warmup, cooldown, requested);
   const budget = Math.max(0, requested - fixed);
   const cost = (b) => blockMinutes(b.reps, b.restSec, sport);
   const total = () => list.reduce((sum, b) => sum + cost(b), 0);
   const keep = Math.min(3, list.length);
-  const floor = Math.min(2, list.length);
+  const floor = keep;
   let dropped = 0;
   let shortened = 0;
 
@@ -671,58 +734,80 @@ export function sportBlocks(sport, profile, title, count) {
   if (!sport.blocks.length) return [];
   const focus = focusFromTitle(title);
   const equipment = expandEquipment(profile.equipment, sport);
-  const pool = sport.blocks.filter((b) => b.focus === focus);
-  const start = (profile.dayIndex || 0) % Math.max(1, pool.length || sport.blocks.length);
-  const ordered = pool.length
-    ? [...pool.slice(start), ...pool.slice(0, start), ...sport.blocks.filter((b) => !pool.includes(b))]
-    : [...sport.blocks.slice(start), ...sport.blocks.slice(0, start)];
-  const budget = Math.max(5, (profile.minutes || 30) - textMinutes(sport.warmup) - textMinutes(sport.cooldown));
+  const level = profile.level || "intermediate";
+  const repsFor = (b) => String(b.reps[level] || b.reps.intermediate);
+  const budget = Math.max(5, (profile.minutes || 30) - warmCoolMinutes(sport.warmup, sport.cooldown, profile.minutes || 30));
+  const allowed = sport.blocks.filter((b) => blockAllowed(b, profile));
+  if (!allowed.length) return [];
+
+  // Focus-matched blocks lead the session. A title with no catalog focus of
+  // its own (e.g. "Climb Ride") borrows blocks whose name shares a word with
+  // the title; everything else only fills leftover time.
+  const titleWords = String(title).toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length > 3);
+  const matchesTitle = (b) => titleWords.some((w) => b.name.toLowerCase().includes(w));
+  const focusBlocks = allowed.filter((b) => b.focus === focus);
+  const related = focusBlocks.filter(matchesTitle);
+  const leaders = related.length ? [...related, ...focusBlocks.filter((b) => !related.includes(b))]
+    : focusBlocks.length ? focusBlocks
+      : allowed.filter(matchesTitle);
+  const primary = leaders.length ? leaders : allowed;
+  const start = (profile.dayIndex || 0) % primary.length;
+  const ordered = [...primary.slice(start), ...primary.slice(0, start),
+    ...allowed.filter((b) => !primary.includes(b))];
+
   const picked = [];
   let used = 0;
-  for (const b of ordered) {
-    if (picked.length >= count) break;
-    if (!blockAllowed(b, profile)) continue;
-    let reps = String(b.reps[profile.level] || b.reps.intermediate);
-    let minutes = blockMinutes(reps, b.restSec, sport);
-    if (minutes > budget && !picked.length && pool.includes(b)) {
-      reps = scaleToBudget(reps, b.restSec, budget);
-      minutes = Math.min(blockMinutes(reps, b.restSec, sport), budget);
-    }
-    if (used + minutes > budget && picked.length) continue;
+  const add = (b, reps, minutes) => {
     picked.push({ block: b, reps });
     used += minutes;
+  };
+  // Give the first three blocks an even share of longer sessions so the plan
+  // keeps a realistic structure; short sessions use the whole budget.
+  const slots = Math.max(1, Math.min(count, 3));
+  const perBlock = budget >= 9 ? Math.max(3, Math.floor(budget / slots)) : budget;
+  const focusCap = Math.max(perBlock, Math.min(budget, 6));
+  const fitInto = (b, reps, cap = perBlock) => {
+    const target = Math.min(budget - used, cap);
+    if (target <= 0) return null;
+    const fit = fitRepetitionToBudget(b, reps, b.restSec, target, sport);
+    return fit.minutes <= budget - used ? fit : null;
+  };
+
+  // Always keep one focus block. Scale or split it to fit rather than
+  // discarding it when its catalog prescription is longer than the session.
+  for (const b of ordered) {
+    if (!primary.includes(b)) break;
+    const fit = fitInto(b, repsFor(b), focusCap);
+    if (fit) { add(b, fit.reps, fit.minutes); break; }
   }
-  if (!picked.length || used > budget) {
-    // No focus block fits: fall back to the shortest allowed blocks in the sport.
-    picked.length = 0;
-    used = 0;
-    const shortest = sport.blocks
-      .filter((b) => blockAllowed(b, profile))
-      .map((b) => {
-        const reps = String(b.reps[profile.level] || b.reps.intermediate);
-        return { block: b, reps, minutes: blockMinutes(reps, b.restSec, sport) };
-      })
-      .sort((a, b) => a.minutes - b.minutes);
+  // Fill the remaining budget; never add a block that cannot fit in it.
+  for (const b of ordered) {
+    if (picked.length >= count) break;
+    if (picked.some((p) => p.block === b)) continue;
+    const fit = fitInto(b, repsFor(b));
+    if (fit) add(b, fit.reps, fit.minutes);
+  }
+  // The fallback runs only after the focus block has been given a chance.
+  if (!picked.length) {
+    const shortest = allowed
+      .map((b) => ({ b, reps: repsFor(b) }))
+      .sort((x, y) => blockMinutes(x.reps, x.b.restSec, sport) - blockMinutes(y.reps, y.b.restSec, sport));
     for (const item of shortest) {
       if (picked.length >= count) break;
-      if (used + item.minutes > budget && picked.length) continue;
-      picked.push({ block: item.block, reps: item.reps });
-      used += item.minutes;
+      const fit = fitInto(item.b, item.reps);
+      if (fit) add(item.b, fit.reps, fit.minutes);
     }
-    if (!picked.length && shortest.length) picked.push({ block: shortest[0].block, reps: shortest[0].reps });
   }
-  // Keep a realistic session structure: never drop below three intervals.
-  if (picked.length < 3) {
-    const shortest = sport.blocks
-      .filter((b) => blockAllowed(b, profile))
-      .map((b) => {
-        const reps = String(b.reps[profile.level] || b.reps.intermediate);
-        return { block: b, reps, minutes: blockMinutes(reps, b.restSec, sport) };
-      })
-      .sort((a, b) => a.minutes - b.minutes);
+  // Keep a realistic session structure where the budget allows it.
+  if (picked.length < Math.min(3, allowed.length)) {
+    const shortest = allowed
+      .map((b) => ({ b, reps: repsFor(b) }))
+      .sort((x, y) => blockMinutes(x.reps, x.b.restSec, sport) - blockMinutes(y.reps, y.b.restSec, sport));
     for (const item of shortest) {
-      if (picked.length >= 3) break;
-      if (!picked.some((x) => x.block === item.block)) picked.push({ block: item.block, reps: item.reps });
+      if (picked.length >= Math.min(3, allowed.length)) break;
+      if (picked.some((p) => p.block === item.b)) continue;
+      const fit = fitInto(item.b, item.reps);
+      if (fit) add(item.b, fit.reps, fit.minutes);
     }
   }
   return picked.map(({ block: b, reps }, i) => ({

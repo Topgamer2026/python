@@ -4,7 +4,7 @@ export default {
   label: "Pilates",
   icon: "🤸",
   tagline: "Core strength, control & mobility",
-  hk: { hkActivityType: "coreTraining", hkActivityValue: 75, watchIcon: "abs" },
+  hk: { hkActivityType: "coreTraining", hkActivityValue: 59, watchIcon: "abs" },
   activity: "coreTraining",
   location: "indoor",
   fit: { sport: "training", subSport: "pilates" },

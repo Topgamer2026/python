@@ -312,5 +312,6 @@ export function getSessionUser(token) {
 
 export function deleteSession(token) {
   if (!token) return;
-  open().prepare("DELETE FROM sessions WHERE token = ?").run(token);
+  const conn = open();
+  withWriteRetry(() => conn.prepare("DELETE FROM sessions WHERE token = ?").run(token));
 }

@@ -4,7 +4,7 @@ export default {
   label: "Yoga",
   icon: "🧘",
   tagline: "Mobility, flexibility, balance & breathwork",
-  hk: { hkActivityType: "yoga", hkActivityValue: 67, watchIcon: "figure.flexibility" },
+  hk: { hkActivityType: "yoga", hkActivityValue: 57, watchIcon: "figure.flexibility" },
   activity: "yoga",
   location: "indoor",
   fit: { sport: "training", subSport: "yoga" },
