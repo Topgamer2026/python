@@ -5,6 +5,10 @@ import { useLocation } from 'wouter'
 
 const AuthContext = createContext(null)
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '')
+// The static build has no server: accounts live in this browser only. The
+// local full-stack app (localhost:5000) uses a separate SQLite account store,
+// so the same email/password there will not work here (and vice versa).
+const isStaticSite = import.meta.env.VITE_STATIC === 'true'
 
 async function request(path, options = {}) {
   const res = await fetch(path, {
@@ -103,7 +107,10 @@ function AuthForm({ mode }) {
       else await signIn(email, password)
       navigate(next)
     } catch (err) {
-      setError(err.message || 'Could not sign in')
+      const hint = isStaticSite && !isSignUp
+        ? ' Accounts are per-site: one created on localhost:5000 or another device is separate. Create a new account here.'
+        : ''
+      setError((err.message || 'Could not sign in') + hint)
     } finally {
       setBusy(false)
     }
@@ -112,7 +119,9 @@ function AuthForm({ mode }) {
   return (
     <form className="card auth-form" onSubmit={submit}>
       <h2>{isSignUp ? 'Create your account' : 'Sign in'}</h2>
-      <p className="mut">Local account — stored in SQLite on this machine. No external service.</p>
+      <p className="mut">{isStaticSite
+        ? 'Account stored in this browser on this site only. Accounts made on localhost:5000 or other devices are separate — create one here.'
+        : 'Local account — stored in SQLite on this machine. No external service.'}</p>
       {isSignUp && (
         <label className="field"><span>Name (optional)</span>
           <input value={name} onChange={e => setName(e.target.value)} placeholder="Your name" />

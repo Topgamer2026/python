@@ -99,7 +99,9 @@ Deployment is automated by `.github/workflows/deploy.yml`: every push to
 **https://topgamer2026.github.io/python/**
 
 Storage caveat: on the static build, accounts and plans are per-browser
-(`localStorage`), not synced across devices. Share URLs are self-contained so
+(`localStorage`), not synced across devices. An account created on
+`localhost:5000` (SQLite) will **not** work on the github.io site, and vice
+versa — register a separate account on each. Share URLs are self-contained so
 the Watch view still works cross-device.
 
 ## Sharing a workout

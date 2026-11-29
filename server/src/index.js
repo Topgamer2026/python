@@ -162,6 +162,8 @@ app.get("/api/meta", (req, res) => {
       limitation: "The .workout file format is experimental and community reverse-engineered; Apple may change it. The web app cannot launch local files or auto-import them.",
       endpoints: {
         share: "POST /api/workouts/:id/share (signed in, on computer) → { code, url }",
+        sendEmail: "POST /api/workouts/:id/watch-email { email } (signed in) → saves the REQUIRED address, returns share { code, url }; browser emails the attached .workout files through a keyless relay",
+        completed: "POST /api/share/:code/complete { dayIndex } (public) → records a finished session and returns { watchEmail }; the browser emails the workout to that address immediately",
         openOnWatch: "GET /api/share/:code (public, no sign-in — used by the Watch browser)",
         workoutFile: "GET /api/share/:code/download.workout?day=N (public) or POST /api/workout-file { session } (signed in) → Apple .workout bytes (experimental, community reverse-engineered format)",
         fitFile: "GET /api/share/:code/download.fit?day=N&pool=25 (public) or POST /api/workout-fit { session, poolLength? } (signed in) → sport-specific FIT derived from the plan (sport mapped from the session). For Garmin + Intervals.icu/TrainingPeaks/Final Surge, or Apple Watch only indirectly via third-party apps (WorkOutDoors/HealthFit/Watchletic) — NOT a direct import into Apple's Workout app",
@@ -347,6 +349,56 @@ function shareUrl(req, code) {
   return `${req.protocol}://${host}/watch/${code}`;
 }
 
+function watchEmailFromRequest(req) {
+  return String(req.body?.email ?? "").trim().toLowerCase();
+}
+
+// One Watch share per plan. Reused by the share button, the legacy push route
+// and the required-email flow so a plan keeps a single 6-character code.
+function ensureWatchShare(db, workout, user) {
+  db.shares = db.shares || [];
+  let share = db.shares.find((s) => s.workoutId === workout.id);
+  if (!share) {
+    share = {
+      code: newShareCode(db),
+      workoutId: workout.id,
+      ownerId: user.id,
+      ownerEmail: user.email,
+      createdAt: new Date().toISOString(),
+    };
+    db.shares.unshift(share);
+    db.shares = db.shares.slice(0, 200);
+  }
+  return share;
+}
+
+// Required before a plan can be sent to a Watch: the address the workout is
+// emailed to (including automatically when a session is marked done).
+app.post("/api/workouts/:id/watch-email", requireUser, async (req, res) => {
+  const email = watchEmailFromRequest(req);
+  if (!EMAIL_RE.test(email)) {
+    return res.status(400).json({ error: "Enter a valid email address to send the workout to." });
+  }
+  const out = await withDb((db) => {
+    const w = (db.workouts || []).find((x) => x.id === req.params.id);
+    if (!w) return { status: 404, body: { error: "Workout not found" } };
+    if (!(w.ownerId === req.user.id || w.ownerEmail === req.user.email)) {
+      return { status: 403, body: { error: "That plan belongs to a different account." } };
+    }
+    w.watchEmail = email;
+    w.watchEmailAt = new Date().toISOString();
+    const share = ensureWatchShare(db, w, req.user);
+    return {
+      status: 200,
+      body: {
+        ok: true, email, workoutId: w.id,
+        code: share.code, url: shareUrl(req, share.code), workout: w,
+      },
+    };
+  });
+  res.status(out.status).json(out.body);
+});
+
 // Computer (signed in): create / reuse a Watch code for one of your workouts.
 app.post("/api/workouts/:id/share", requireUser, async (req, res) => {
   const out = await withDb((db) => {
@@ -377,6 +429,52 @@ app.get("/api/share/:code", (req, res) => {
   const w = (db.workouts || []).find((x) => x.id === share.workoutId);
   if (!w) return res.status(404).json({ error: "That workout was deleted. Generate a new plan on your computer." });
   res.json({ ok: true, code, workout: w });
+});
+
+// Public (no sign-in on a Watch): mark one session done. The response tells
+// the client whether the user chose an address, so it can email the workout
+// immediately instead of asking the user to download and attach it by hand.
+app.post("/api/share/:code/complete", async (req, res) => {
+  const code = String(req.params.code || "").toUpperCase().trim();
+  const out = await withDb((db) => {
+    const share = (db.shares || []).find((s) => s.code === code);
+    if (!share) return { status: 404, body: { error: "Code not found. On your computer, tap 'Send to Watch' for a fresh code." } };
+    const w = (db.workouts || []).find((x) => x.id === share.workoutId);
+    if (!w) return { status: 404, body: { error: "That workout was deleted. Generate a new plan on your computer." } };
+    const sessions = w.sessions || [];
+    const raw = req.body?.dayIndex;
+    const idx = typeof raw === "string" ? Number(raw) : raw;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= sessions.length) {
+      return {
+        status: 400,
+        body: {
+          error: sessions.length
+            ? `dayIndex must be an integer from 0 to ${sessions.length - 1}`
+            : "This workout has no sessions to complete.",
+        },
+      };
+    }
+    const at = new Date().toISOString();
+    db.completions = db.completions || [];
+    db.completions.unshift({
+      uuid: "c_" + crypto.randomUUID(),
+      workoutId: w.id, dayIndex: idx, at,
+      durationMin: Number(sessions[idx].estimatedMin) || 0,
+      source: "web-watch-view",
+      userId: w.ownerId || null,
+      email: w.watchEmail || w.ownerEmail || null,
+    });
+    db.completions = db.completions.slice(0, 200);
+    w.lastCompletedAt = at;
+    return {
+      status: 200,
+      body: {
+        ok: true, code, workoutId: w.id, dayIndex: idx, completedAt: at,
+        watchEmail: w.watchEmail || null,
+      },
+    };
+  });
+  res.status(out.status).json(out.body);
 });
 
 // ---------- social shares: public plan page + account comments/stars ----------

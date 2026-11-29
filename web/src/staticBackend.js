@@ -218,6 +218,8 @@ function meta() {
       limitation: "On a static host the Watch share link carries the plan in its URL, so no server is needed. The .workout byte format is experimental and community reverse-engineered; Apple may change it.",
       endpoints: {
         share: "POST /api/workouts/:id/share (signed in) → { code, url }",
+        sendEmail: "POST /api/workouts/:id/watch-email { email } (signed in) → saves the REQUIRED address; browser emails the attached .workout files through a keyless relay",
+        completed: "POST /api/share/:code/complete { dayIndex } (public) → records a finished session and returns { watchEmail } for the automatic email",
         openOnWatch: "GET /api/share/:code (public — decodes the plan from the share URL)",
         workoutFile: "POST /api/workout-file { session } → Apple .workout bytes (experimental)",
         fitFile: "POST /api/workout-fit { session, poolLength? } → sport-specific FIT derived from the plan",
@@ -426,6 +428,34 @@ async function handle(pathname, method, body, init, url) {
     return json({ ok: true, code, url: shareUrl(code, w), workoutId: w.id });
   }
 
+  // Required email for the Send-to-Watch flow. Saved on the workout so the
+  // watch view can email the plan again the moment a session is marked done.
+  if ((match = pathname.match(/^\/api\/workouts\/([^/]+)\/watch-email$/)) && method === "POST") {
+    const a = requireUser(); if (a.error) return json({ error: a.error }, a.status);
+    const email = String(body?.email ?? "").trim().toLowerCase();
+    if (!EMAIL_RE.test(email)) return json({ error: "Enter a valid email address to send the workout to." }, 400);
+    const db = getDb();
+    const w = (db.workouts || []).find(x => x.id === decodeURIComponent(match[1]));
+    if (!w) return json({ error: "Workout not found" }, 404);
+    if (!(w.ownerId === a.user.id || w.ownerEmail === a.user.email)) {
+      return json({ error: "That plan belongs to a different account." }, 403);
+    }
+    w.watchEmail = email;
+    w.watchEmailAt = new Date().toISOString();
+    db.shares = db.shares || [];
+    let share = db.shares.find(s => s.workoutId === w.id);
+    if (!share) {
+      share = { code: newShareCode(db), workoutId: w.id, ownerId: a.user.id, ownerEmail: a.user.email, createdAt: new Date().toISOString() };
+      db.shares.unshift(share);
+      db.shares = db.shares.slice(0, 200);
+    }
+    saveDb(db);
+    return json({
+      ok: true, email, workoutId: w.id,
+      code: share.code, url: shareUrl(share.code, w), workout: w,
+    });
+  }
+
   if ((match = pathname.match(/^\/api\/share\/([^/]+)\/download\.(workout|fit)$/)) && method === "GET") {
     const found = findShared(decodeURIComponent(match[1]));
     if (!found) return json({ error: shareLookupError(decodeURIComponent(match[1])) }, 404);
@@ -458,6 +488,41 @@ async function handle(pathname, method, body, init, url) {
     const found = findShared(decodeURIComponent(match[1]));
     if (!found) return json({ error: shareLookupError(decodeURIComponent(match[1])) }, 404);
     return json({ ok: true, code: found.code, workout: found.workout });
+  }
+
+  // Mark a session done from the Watch web view. Works with a short code on a
+  // real server and with the embedded ?d= payload on GitHub Pages.
+  if ((match = pathname.match(/^\/api\/share\/([^/]+)\/complete$/)) && method === "POST") {
+    const code = String(decodeURIComponent(match[1])).toUpperCase().trim();
+    const found = ensureShared(code);
+    if (!found) return json({ error: shareLookupError(code) }, 404);
+    const sessions = found.workout.sessions || [];
+    const raw = body?.dayIndex;
+    const idx = typeof raw === "string" ? Number(raw) : raw;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= sessions.length) {
+      return json({
+        error: sessions.length
+          ? `dayIndex must be an integer from 0 to ${sessions.length - 1}`
+          : "This workout has no sessions to complete.",
+      }, 400);
+    }
+    const at = new Date().toISOString();
+    const db = found.db || getDb();
+    db.completions = db.completions || [];
+    db.completions.unshift({
+      uuid: uuid("c_"), workoutId: found.workout.id, dayIndex: idx, at,
+      durationMin: Number(sessions[idx].estimatedMin) || 0,
+      source: "web-watch-view",
+      userId: found.workout.ownerId || null,
+      email: found.workout.watchEmail || found.workout.ownerEmail || null,
+    });
+    db.completions = db.completions.slice(0, 200);
+    found.workout.lastCompletedAt = at;
+    saveDb(db);
+    return json({
+      ok: true, code, workoutId: found.workout.id, dayIndex: idx, completedAt: at,
+      watchEmail: found.workout.watchEmail || null,
+    });
   }
 
   // ---- social shares: public plan page + account comments/stars ----
