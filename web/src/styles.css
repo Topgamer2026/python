@@ -1,4 +1,21 @@
-:root{--bg:#0b0e14;--card:#151b26;--line:#243046;--txt:#e8ecf3;--mut:#93a1b8;--acc:#5eead4;--acc2:#818cf8}
+:root{
+  --bg:#0b0e14;--card:#151b26;--line:#243046;--txt:#e8ecf3;--mut:#93a1b8;--acc:#5eead4;--acc2:#818cf8;
+  /* Chat UI theme tokens. Light is the default; data-theme="dark" flips them. */
+  color-scheme:light;
+  --theme-bg:#f8f9fc;--theme-panel:#fff;--theme-bar:rgba(255,255,255,.86);--theme-line:#e5e8ef;
+  --theme-text:#202124;--theme-muted:#69717d;--theme-quiet:#9298a2;--theme-bubble:#e9edf5;
+  --theme-accent:#3b5bdb;--theme-accent-soft:#e8efff;--theme-accent-hover:#dce7ff;--theme-accent-text:#385ca9;
+  --theme-send:#344e91;--theme-shadow:0 2px 10px rgba(31,41,55,.035);
+  --theme-shadow-lg:0 10px 30px #17203320;--theme-backdrop:rgba(5,8,14,.6);--theme-error:#8c3e47;
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --theme-bg:#0b0e14;--theme-panel:#151b26;--theme-bar:rgba(21,27,38,.92);--theme-line:#2a364c;
+  --theme-text:#e8ecf3;--theme-muted:#93a1b8;--theme-quiet:#71809a;--theme-bubble:#202b43;
+  --theme-accent:#5eead4;--theme-accent-soft:#173a3c;--theme-accent-hover:#1d4a4c;--theme-accent-text:#7dd3fc;
+  --theme-send:#2f6f86;--theme-shadow:0 2px 10px rgba(0,0,0,.28);
+  --theme-shadow-lg:0 10px 30px rgba(0,0,0,.5);--theme-backdrop:rgba(0,0,0,.7);--theme-error:#fda4af;
+}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--txt)}
 .wrap{max-width:1080px;margin:0 auto;padding:24px}
@@ -12,7 +29,20 @@ input,select,textarea{background:#0e1420;border:1px solid var(--line);color:var(
 textarea{min-height:90px;resize:vertical}
 button{background:linear-gradient(135deg,var(--acc2),var(--acc));border:0;color:#06121a;font-weight:700;border-radius:10px;padding:10px 16px;cursor:pointer;font-size:14px}
 button.ghost{background:#0e1420;color:var(--txt);border:1px solid var(--line)}
-button:disabled{opacity:.5;cursor:not-allowed}
+button:disabled{opacity:.72;cursor:not-allowed}
+/* Visible keyboard focus: 2px accent outline + offset on every interactive control. */
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,
+.sport-card:focus-visible,.choice-button:focus-visible,.sample-chip:focus-visible,
+.theme-option:focus-visible,.settings-button:focus-visible{
+  outline:2px solid var(--acc);
+  outline-offset:2px;
+}
+/* Chat UI uses its own accent token so the ring stays legible in both themes. */
+.chat-app button:focus-visible,.chat-app input:focus-visible,.chat-app select:focus-visible,
+.chat-app .sport-card:focus-visible,.chat-app .choice-button:focus-visible,
+.chat-app .sample-chip:focus-visible,.chat-app .settings-button:focus-visible{
+  outline-color:var(--theme-accent);
+}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:760px){.grid2{grid-template-columns:1fr}}
 .pill{display:inline-block;background:#0e1420;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;margin:2px 4px 2px 0}
@@ -45,8 +75,6 @@ a{color:var(--acc)}
   .wrap{padding:12px}
   .card{padding:14px;margin:12px 0}
   .big-code{font-size:36px;letter-spacing:6px}
-  .composer{flex-direction:column;align-items:stretch}
-  .composer button{height:48px;width:100%}
   .row .ghost-link{margin-left:0}
 }
 
@@ -129,7 +157,21 @@ a{color:var(--acc)}
 }
 .chat-message.assistant .assistant-mark{width:28px;height:28px;font-size:20px;margin-top:1px}
 .chat-message.assistant .chat-message-content{flex:1;min-width:0;padding-top:1px}
-.chat-message-text{margin:0;white-space:pre-wrap}
+.chat-message-text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-message-rich{display:grid;gap:10px;min-width:0}
+.chat-generated-image{
+  margin:8px 0 0;padding:0;max-width:min(100%,420px);
+  border:1px solid #dce1e8;border-radius:14px;overflow:hidden;background:#fff;
+}
+.chat-generated-image img{display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:cover}
+.chat-generated-image img.loading{min-height:160px;background:linear-gradient(110deg,#eef1f7 8%,#f8f9fc 18%,#eef1f7 33%);background-size:200% 100%;animation:artShimmer 1.4s linear infinite}
+.chat-generated-image img.error{display:none}
+.chat-generated-image figcaption{padding:8px 11px;color:#727984;font-size:11px;line-height:1.4}
+.chat-generated-image figcaption.art-status{font-style:italic}
+.chat-generated-image figcaption a{color:#3b5bdb}
+.chat-generated-svg{width:min(100%,320px);padding:10px;background:#fff;border:1px solid #dce1e8;border-radius:14px}
+.chat-generated-svg svg{display:block;width:100%;height:auto}
+@keyframes artShimmer{to{background-position-x:-200%}}
 .chat-message.assistant .message-label{
   display:block;
   margin:0 0 5px;
@@ -212,7 +254,7 @@ a{color:var(--acc)}
   font-weight:700;
 }
 .download-workout-button:hover{background:#dce7ff}
-.download-workout-button:disabled{opacity:.65}
+.download-workout-button:disabled{opacity:.85;color:#1f3f86}
 .workout-file-links{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;font-size:12px}
 .workout-file-links a{color:#385ca9;text-decoration:none}
 .workout-file-links a:hover{text-decoration:underline}
@@ -256,10 +298,17 @@ a{color:var(--acc)}
   font-size:21px;
   line-height:1;
 }
-.chat-app .composer .send-button:disabled{background:#c7ccd6;color:#fff;opacity:1}
+.chat-app .composer .send-button:disabled{background:#b8c0cd;color:#3d4553;opacity:1}
+/* Mobile composer: use the chat-app-qualified selectors so these actually win. */
+@media(max-width:480px){
+  .chat-app .composer{flex-direction:column;align-items:stretch}
+  .chat-app .composer .send-button{width:100%;min-width:0;height:48px;border-radius:14px}
+}
+/* Replaces the removed textarea ring with a real, visible focus style on its wrapper. */
+.chat-app .composer:focus-within{outline:2px solid var(--theme-accent);outline-offset:2px}
 .chat-input-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px 0}
 .chat-input-actions{display:flex;align-items:center;gap:8px}
-.settings-button.web-on{border-color:var(--acc);color:var(--acc);background:#f4f9ff}
+.chat-app .settings-button.web-on{border-color:var(--theme-accent,#3b5bdb);color:var(--theme-accent-text,#385ca9);background:var(--theme-accent-soft,#e8efff)}
 .chat-app .settings{margin:0;border:0;padding:0}
 .chat-app .settings summary{margin:0;color:#69717d;font-size:12px}
 .chat-app .settings[open]{position:relative}
@@ -328,8 +377,8 @@ a{color:var(--acc)}
 /* Settings button + dialog */
 .settings-button{cursor:pointer;background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;color:#272c35;font-weight:600}
 .chat-topbar .settings-button{border-color:#e0e4eb}
-.modal-backdrop{position:fixed;inset:0;background:rgba(5,8,14,.6);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
-.modal{width:min(480px,100%);margin:0;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.modal-backdrop{position:fixed;inset:0;background:rgba(5,8,14,.6);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px;overflow-y:auto;overscroll-behavior:contain}
+.modal{width:min(480px,100%);max-height:calc(100vh - 40px);overflow-y:auto;margin:0;box-shadow:0 20px 60px rgba(0,0,0,.45)}
 .modal h2{margin:0 0 10px}
 .modal .grid2{margin:10px 0 16px}
 .modal .grid2 .k{margin-bottom:4px;color:#747c88}
@@ -338,3 +387,188 @@ a{color:var(--acc)}
 .account-info p{margin:4px 0 0}
 .chat-app .modal,.chat-app .modal h2,.chat-app .modal .k,.chat-app .modal .mut,.chat-app .modal .account-info,.chat-app .modal .account-info div{color:var(--txt)}
 .chat-app .modal .k,.chat-app .modal .account-info .k,.chat-app .modal .mut{color:var(--mut)}
+
+/* Sport picker (visible as soon as the app opens) */
+.sport-picker{flex:none;padding:18px 8px 4px;border-bottom:1px solid #e8eaf0;max-height:min(46vh,360px);overflow-y:auto;overscroll-behavior:contain}
+.sport-picker-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.sport-picker-head .k{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#5b6472}
+.sport-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:8px}
+.sport-card{
+  display:flex;flex-direction:column;align-items:flex-start;gap:3px;
+  min-height:78px;padding:10px 12px;text-align:left;
+  background:#fff;border:1px solid #e0e4eb;border-radius:14px;color:#202124;
+  box-shadow:0 1px 2px rgba(20,30,50,.04);transition:border-color .15s,box-shadow .15s,transform .15s;
+}
+.sport-card:hover{border-color:#9fb4d8;transform:translateY(-1px)}
+.sport-card.on{border-color:#5b72dc;box-shadow:0 0 0 2px #5b72dc22;background:#f5f7ff}
+.sport-card-icon{font-size:22px;line-height:1}
+.sport-card b{font-size:13px}
+.sport-card small{font-size:10px;line-height:1.35;color:#7a8290;font-weight:400}
+.sport-samples{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:9px}
+.sample-chip{
+  background:#fff;border:1px dashed #cfd6e2;border-radius:999px;
+  padding:4px 10px;font-size:11px;font-weight:500;color:#526070;cursor:pointer;
+}
+.sample-chip:hover{border-style:solid;border-color:#5b72dc;color:#3f51b5}
+.validation-choices{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:12px}
+.choice-button{
+  background:#fff;border:1px solid #dce1e8;border-radius:10px;
+  color:#2c3440;font-size:13px;font-weight:600;text-align:left;padding:9px 13px;
+}
+.choice-button:hover{border-color:#5b72dc;background:#f7f9ff}
+.choice-button.primary{background:linear-gradient(135deg,#4457c9,#2a7d7a);color:#fff;border-color:transparent}
+@media(max-width:760px){
+  .sport-picker{padding:12px 4px 6px}
+  .sport-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sport-card{min-height:66px;padding:8px 10px}
+  .sport-samples .mut{display:none}
+}
+
+/* Optional dark theme. The light look above stays untouched; everything below
+   only applies when the user flips the toggle (persisted as data-theme=dark). */
+[data-theme="dark"] .chat-app{background:var(--theme-bg);color:var(--theme-text)}
+[data-theme="dark"] .chat-app .chat-topbar{border-bottom-color:var(--theme-line);background:var(--theme-bar)}
+[data-theme="dark"] .chat-app .chat-brand small,
+[data-theme="dark"] .chat-app .chat-account,
+[data-theme="dark"] .chat-app .settings summary,
+[data-theme="dark"] .chat-app .settings .k,
+[data-theme="dark"] .chat-app .saved-plans,
+[data-theme="dark"] .chat-app .hint{color:var(--theme-muted)}
+[data-theme="dark"] .chat-app .account-button,
+[data-theme="dark"] .chat-app .settings-button,
+[data-theme="dark"] .chat-app .composer,
+[data-theme="dark"] .chat-app .settings[open] .grid2,
+[data-theme="dark"] .chat-app .saved-plans-list,
+[data-theme="dark"] .chat-app .chat-workout-session,
+[data-theme="dark"] .chat-app input,
+[data-theme="dark"] .chat-app select{background:var(--theme-panel);border-color:var(--theme-line);color:var(--theme-text)}
+[data-theme="dark"] .chat-app .chat-message.user .chat-message-content,
+[data-theme="dark"] .chat-app .chat-session-time{background:var(--theme-bubble)}
+[data-theme="dark"] .chat-app .chat-message.assistant .message-label{color:var(--theme-accent-text)}
+[data-theme="dark"] .chat-app .typing{color:var(--theme-muted)}
+[data-theme="dark"] .chat-app .typing[role=status]:after{background:var(--theme-accent)}
+[data-theme="dark"] .chat-app .stream-stop{background:var(--theme-panel);border-color:var(--theme-line);color:var(--theme-muted)}
+[data-theme="dark"] .chat-app .stream-stop:hover{border-color:var(--theme-accent);color:var(--theme-accent-text)}
+[data-theme="dark"] .chat-app .chat-generated-image,
+[data-theme="dark"] .chat-app .chat-generated-svg{background:var(--theme-panel);border-color:var(--theme-line)}
+[data-theme="dark"] .chat-app .chat-generated-image img.loading{background:var(--theme-bubble)}
+[data-theme="dark"] .chat-app .chat-generated-image figcaption{color:var(--theme-muted)}
+[data-theme="dark"] .chat-app .chat-generated-image figcaption a{color:var(--theme-accent-text)}
+[data-theme="dark"] .chat-app .chat-workout-session{box-shadow:var(--theme-shadow)}
+[data-theme="dark"] .chat-app .chat-session-time{color:var(--theme-muted)}
+[data-theme="dark"] .chat-app .chat-warmup,
+[data-theme="dark"] .chat-app .chat-cooldown{color:var(--theme-muted)}
+[data-theme="dark"] .chat-app .chat-warmup b,
+[data-theme="dark"] .chat-app .chat-cooldown b{color:var(--theme-text)}
+[data-theme="dark"] .chat-app .chat-warmup,
+[data-theme="dark"] .chat-app .chat-cooldown,
+[data-theme="dark"] .chat-app .chat-interval,
+[data-theme="dark"] .chat-app .workout-file-action{border-top-color:var(--theme-line)}
+[data-theme="dark"] .chat-app .chat-interval-index{color:var(--theme-quiet)}
+[data-theme="dark"] .chat-app .chat-interval>span:nth-of-type(2){color:var(--theme-text)}
+[data-theme="dark"] .chat-app .chat-interval small,
+[data-theme="dark"] .chat-app .download-status,
+[data-theme="dark"] .chat-app .saved-plan-row span{color:var(--theme-muted)}
+[data-theme="dark"] .chat-app .download-workout-button{background:var(--theme-accent-soft);color:var(--theme-accent-text)}
+[data-theme="dark"] .chat-app .download-workout-button:hover{background:var(--theme-accent-hover)}
+[data-theme="dark"] .chat-app .workout-file-links a{color:var(--theme-accent-text)}
+[data-theme="dark"] .chat-app .composer{box-shadow:var(--theme-shadow)}
+[data-theme="dark"] .chat-app .composer textarea{color:var(--theme-text)}
+[data-theme="dark"] .chat-app .composer textarea::placeholder{color:var(--theme-quiet)}
+[data-theme="dark"] .chat-app .composer .send-button{background:var(--theme-send)}
+[data-theme="dark"] .chat-app .composer .send-button:disabled{background:#39445a;color:var(--theme-muted)}
+[data-theme="dark"] .chat-app .settings-button.web-on{background:var(--theme-accent-soft);border-color:var(--theme-accent);color:var(--theme-accent-text)}
+[data-theme="dark"] .chat-app .settings[open] .grid2{box-shadow:var(--theme-shadow-lg)}
+[data-theme="dark"] .chat-app .chat-status{color:var(--theme-error)}
+[data-theme="dark"] .chat-app .saved-plan-row{border-bottom-color:var(--theme-line)}
+[data-theme="dark"] .chat-topbar .settings-button{border-color:var(--theme-line)}
+[data-theme="dark"] .modal-backdrop{background:var(--theme-backdrop)}
+[data-theme="dark"] .chat-app .modal .grid2 .k{color:var(--theme-muted)}
+[data-theme="dark"] .account-info{border-top-color:var(--theme-line)}
+[data-theme="dark"] .chat-app .sport-picker{border-bottom-color:var(--theme-line)}
+[data-theme="dark"] .chat-app .sport-picker-head .k{color:var(--theme-muted)}
+[data-theme="dark"] .chat-app .sport-card{background:var(--theme-panel);border-color:var(--theme-line);color:var(--theme-text);box-shadow:none}
+[data-theme="dark"] .chat-app .sport-card:hover{border-color:var(--theme-accent)}
+[data-theme="dark"] .chat-app .sport-card.on{background:var(--theme-accent-soft);border-color:var(--theme-accent);box-shadow:0 0 0 2px rgba(94,234,212,.18)}
+[data-theme="dark"] .chat-app .sport-card small{color:var(--theme-muted)}
+[data-theme="dark"] .chat-app .sample-chip{background:var(--theme-panel);border-color:var(--theme-line);color:var(--theme-muted)}
+[data-theme="dark"] .chat-app .sample-chip:hover{border-color:var(--theme-accent);color:var(--theme-accent-text)}
+[data-theme="dark"] .chat-app .choice-button{background:var(--theme-panel);border-color:var(--theme-line);color:var(--theme-text)}
+[data-theme="dark"] .chat-app .choice-button:hover{background:var(--theme-accent-soft);border-color:var(--theme-accent)}
+[data-theme="dark"] .chat-app .choice-button.primary{background:linear-gradient(135deg,#4457c9,#2a7d7a);color:#fff;border-color:transparent}
+[data-theme="dark"] .chat-app .choice-button.primary:hover{background:linear-gradient(135deg,#5063d4,#338a86);color:#fff}
+
+/* Theme controls */
+.theme-toggle{
+  display:inline-grid;place-items:center;flex:none;width:38px;height:38px;padding:0;
+  border:1px solid var(--theme-line);border-radius:999px;background:var(--theme-panel);color:var(--theme-text);
+  font-size:17px;line-height:1;cursor:pointer;
+}
+.wrap .theme-toggle{border-color:var(--line);background:var(--card);color:var(--txt)}
+.theme-toggle:hover{border-color:#5eead4}
+.theme-setting{margin:12px 0 16px}
+.theme-options{display:flex;gap:8px;margin-top:6px}
+.theme-option{
+  background:var(--theme-panel);border:1px solid var(--theme-line);border-radius:999px;
+  color:var(--theme-text);font-size:12px;font-weight:600;padding:7px 13px;cursor:pointer;
+}
+.theme-option.on{border-color:#5eead4;background:var(--theme-accent-soft);color:var(--theme-accent-text)}
+
+/* Workout tools (file builder + Watch share) */
+.chat-workout-plan .workout-tools{margin:14px 0 4px;border:1px solid var(--theme-line,#2a3342);border-radius:10px;background:var(--theme-panel,rgba(255,255,255,.03))}
+.chat-workout-plan .workout-tools>summary{cursor:pointer;padding:10px 14px;font-weight:600;font-size:13px;color:var(--theme-text,#e8ecf3)}
+.chat-workout-plan .workout-tools>summary:hover{color:#5eead4}
+.chat-workout-plan .workout-tools>.builder,.chat-workout-plan .workout-tools>.watch-send{padding:0 14px 14px}
+
+/* Share links and the public shared-workout page */
+.share-workout{
+  padding:12px 14px;
+  border:1px solid #dfe4ee;
+  border-radius:12px;
+  background:#f7f9fe;
+}
+.share-button{
+  background:#3b5bdb;
+  color:#fff;
+  font-size:13px;
+  padding:8px 14px;
+}
+.share-link-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.share-link-row input{flex:1;min-width:180px;font-size:12px;padding:8px 10px;background:#fff;color:#202124;border-color:#dce1e8}
+.share-link-row button,.share-link-row .ghost-link{font-size:12px;padding:8px 11px;white-space:nowrap}
+.share-link-row .ghost-link{margin-left:0}
+.share-note{margin:8px 0 0;color:#69717d}
+
+.shared-app{background:var(--theme-bg);color:var(--theme-text)}
+.shared-main{width:min(100%,920px);margin:0 auto;padding:24px 24px 60px;display:flex;flex-direction:column;gap:16px}
+.shared-header,.shared-comments,.shared-error{background:var(--theme-panel);border:1px solid var(--theme-line);border-radius:18px;padding:20px;box-shadow:var(--theme-shadow);color:var(--theme-text)}
+.shared-header h1{margin:10px 0 4px;font-size:24px;line-height:1.25}
+.shared-header .mut,.shared-comments .mut,.shared-error .mut{color:var(--theme-muted)}
+.shared-heading-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.shared-heading-row .pill{background:var(--theme-accent-soft);border-color:var(--theme-line);color:var(--theme-accent-text)}
+.shared-social{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+.star-button{
+  background:#fff;border:1px solid #dce1e8;border-radius:999px;
+  color:#343941;font-size:13px;font-weight:700;padding:9px 15px;
+}
+.star-button.on{background:#fff5cf;border-color:#e9bf4a;color:#8a6200}
+.star-count{color:var(--theme-muted);font-size:13px}
+.shared-plan{margin:0}
+.shared-downloads{display:flex;gap:14px;padding:10px 18px 14px;font-size:12px}
+.shared-downloads a{color:#3b5bdb}
+.comment-list{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:12px}
+.comment{padding:12px 14px;border:1px solid var(--theme-line);border-radius:12px;background:var(--theme-bg)}
+.comment-meta{display:flex;align-items:baseline;gap:8px;font-size:13px}
+.comment p{margin:5px 0 0;font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.comment-form{display:flex;align-items:flex-end;gap:10px;margin-top:16px}
+.comment-form textarea{min-height:70px;background:var(--theme-panel);color:var(--theme-text);border-color:var(--theme-line)}
+.comment-form button{flex:none}
+.shared-error .err,.shared-header .err{color:#8c3e47}
+[data-theme="dark"] .star-button{background:var(--theme-panel);border-color:var(--theme-line);color:var(--theme-text)}
+[data-theme="dark"] .star-button.on{background:var(--theme-accent-soft);border-color:#e9bf4a;color:#fcd34d}
+[data-theme="dark"] .shared-downloads a{color:var(--theme-accent-text)}
+[data-theme="dark"] .shared-error .err,[data-theme="dark"] .shared-header .err{color:var(--theme-error)}
+@media(max-width:640px){
+  .shared-main{padding:18px 14px 40px}
+  .comment-form{flex-direction:column;align-items:stretch}
+}

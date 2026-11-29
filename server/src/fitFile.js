@@ -20,20 +20,12 @@
 // step index, with targetValue=repetitions (targetType=open).
 
 import { Encoder, Profile } from "@garmin/fitsdk";
-import { parseIntervalReps, parseSeconds, parseMeters, resolveVariables } from "./workoutFile.js";
+import { parseIntervalGoal, parseRepSegments, parseSeconds, parseMeters, resolveVariables, requireBlock, restSecondsOf } from "./workoutFile.js";
+import { getSport } from "./sports.js";
 
 // FIT timestamps are seconds since 1989-12-31 UTC; the SDK accepts JS Dates.
 const MANUFACTURER = "development"; // 255 — no Garmin partnership needed
 const PRODUCT = 0;
-
-function restSecondsOf(block, vars) {
-  const raw = typeof block.restSec === "string" ? resolveVariables(block.restSec, vars) : block.restSec;
-  const n = Number(raw);
-  if (typeof block.restSec === "string" && (raw === "" || Number.isNaN(n))) {
-    throw new Error(`Rest value "${block.restSec}" is not a number of seconds.`);
-  }
-  return n > 0 ? Math.round(n) : 0;
-}
 
 function swimStrokeFor(name = "") {
   const t = String(name).toLowerCase();
@@ -83,7 +75,8 @@ function timeStep(messageIndex, name, intensity, seconds, targetType = "open") {
   };
 }
 
-function distanceStep(messageIndex, name, intensity, meters, stroke, equipment) {
+function distanceStep(messageIndex, name, intensity, meters, stroke, equipment, sport = "swimming") {
+  const swim = sport === "swimming";
   const step = {
     messageIndex,
     wktStepName: String(name || "Swim").slice(0, 32),
@@ -91,8 +84,8 @@ function distanceStep(messageIndex, name, intensity, meters, stroke, equipment) 
     durationType: "distance",
     // Pre-scaled (meters * 100) for the same reason as timeStep above.
     durationValue: Math.max(1, Math.round(meters * 100)),
-    targetType: "swimStroke",
-    targetValue: strokeToValue(stroke),
+    targetType: swim ? "swimStroke" : "open",
+    targetValue: swim ? strokeToValue(stroke) : 0,
   };
   if (equipment) step.equipment = equipment;
   return step;
@@ -108,6 +101,7 @@ function strokeToValue(stroke) {
 // Build the ordered workout_step list (without messageIndex) then assign indices.
 export function sessionToFitSteps(session = {}, opts = {}) {
   const vars = opts.vars || {};
+  const sportId = getSport(session.sport).id;
   const out = [];
   const push = (s) => out.push(s);
 
@@ -122,22 +116,44 @@ export function sessionToFitSteps(session = {}, opts = {}) {
   else if (String(warmText).trim()) push({ kind: "open", name: "Warm-up", intensity: "warmup", note: warmText });
   else push({ kind: "open", name: "Warm-up", intensity: "warmup" });
 
-  for (const b of session.blocks || []) {
-    const reps = resolveVariables(b.reps ?? "", vars);
-    const restSec = restSecondsOf({ ...b }, vars);
-    const name = b.name || "Swim";
+  for (const [i, entry] of (session.blocks || []).entries()) {
+    const b = requireBlock(entry, i);
+    const rawReps = resolveVariables(b.reps ?? "", vars);
+    const reps = !/^\s*[+-]?\d+(?:\.\d+)?\s*[x×]/i.test(rawReps) && Number(b.sets) > 1 ? `${b.sets} × ${rawReps}` : rawReps;
+    const restSec = Math.round(restSecondsOf(b.restSec, vars, i));
+    // Resolve {{vars}} in the name before stroke/equipment detection, e.g.
+    // "{{stroke}}" -> "Backstroke" must map to the backstroke target.
+    const name = resolveVariables(b.name || "Swim", vars);
     const stroke = swimStrokeFor(`${name} ${reps}`);
     const equipment = equipmentFor(name);
-    const parsed = parseIntervalReps(reps);
+    // Multi-segment bricks: one workout_step per leg, then rest/repeat.
+    const multi = parseRepSegments(reps);
+    if (multi) {
+      for (const g of multi.goals) {
+        if (g.kind === "distance") push({ kind: "distance", name, intensity: "active", meters: g.meters, stroke, equipment });
+        else push({ kind: "time", name, intensity: "active", seconds: g.seconds });
+      }
+      if (restSec > 0) push({ kind: "time", name: "Rest", intensity: "rest", seconds: restSec });
+      if (multi.iterations > 1) {
+        push({ kind: "repeat", fromOffset: multi.goals.length + (restSec > 0 ? 1 : 0), repetitions: multi.iterations });
+      }
+      continue;
+    }
+    const parsed = parseIntervalGoal(reps);
     if (parsed) {
-      if (parsed.iterations > 1) {
-        // Work + optional rest, then a repeat step back to the work index.
-        push({ kind: "distance", name, intensity: "active", meters: parsed.meters, stroke, equipment });
-        if (restSec > 0) push({ kind: "time", name: "Rest", intensity: "rest", seconds: restSec });
-        push({ kind: "repeat", fromOffset: restSec > 0 ? 2 : 1, repetitions: parsed.iterations });
+      // Work + optional rest, then (for >1 rep) a repeat step back to the
+      // work index. Time intervals use the same shape as distance intervals.
+      if (parsed.kind === "count") {
+        // "3 × 10" style sets: open work step (no time/distance goal).
+        push({ kind: "open", name, intensity: "active", note: reps || name });
+      } else if (parsed.kind === "distance") {
+        push({ kind: "distance", name, intensity: "active", meters: parsed.value, stroke, equipment });
       } else {
-        push({ kind: "distance", name, intensity: "active", meters: parsed.meters, stroke, equipment });
-        if (restSec > 0) push({ kind: "time", name: "Rest", intensity: "rest", seconds: restSec });
+        push({ kind: "time", name, intensity: "active", seconds: parsed.value });
+      }
+      if (restSec > 0) push({ kind: "time", name: "Rest", intensity: "rest", seconds: restSec });
+      if (parsed.iterations > 1) {
+        push({ kind: "repeat", fromOffset: restSec > 0 ? 2 : 1, repetitions: parsed.iterations });
       }
       continue;
     }
@@ -166,11 +182,12 @@ export function sessionToFitSteps(session = {}, opts = {}) {
         messageIndex: i,
         durationType: "repeatUntilStepsCmplt",
         durationValue: Math.max(0, from),
+        wktStepName: "Repeat",
         targetType: "open",
         targetValue: Math.max(1, s.repetitions | 0 || 1),
       });
     } else if (s.kind === "distance") {
-      steps.push(distanceStep(i, s.note ? `${s.name} — ${s.note}` : s.name, s.intensity, s.meters, s.stroke, s.equipment));
+      steps.push(distanceStep(i, s.note ? `${s.name} — ${s.note}` : s.name, s.intensity, s.meters, s.stroke, s.equipment, sportId));
     } else if (s.kind === "time") {
       steps.push(timeStep(i, s.name, s.intensity, s.seconds));
     } else {
@@ -184,12 +201,27 @@ export function sessionToFitSteps(session = {}, opts = {}) {
 
 export function sessionToFitInput(session = {}, opts = {}) {
   const { poolLength, poolLengthUnit } = parsePoolLength(opts.poolLength ?? 25, opts.poolLengthUnit);
+  const sport = getSport(session.sport);
+  // Old swim-only plans had no sport and fell back to "Pool Swim"; when a sport
+  // is known, use its label so non-swimming FIT workouts aren't swim-branded.
+  const defaultTitle = session.sport ? sport.label : "Workout";
   return {
-    name: opts.name || `SwimPlan Day ${session.day || 1}: ${session.title || "Pool Swim"}`,
+    name: opts.name || `SwimPlan Day ${session.day || 1}: ${session.title || defaultTitle}`,
     poolLength,
     poolLengthUnit,
+    sport: opts.sport || sport.fit.sport,
+    subSport: opts.subSport || sport.fit.subSport,
     steps: sessionToFitSteps(session, opts),
   };
+}
+
+// poolLengthUnit is a FIT displayMeasure enum: only metric/statute are valid
+// for length (nautical exists but is meaningless for a pool). An unrecognized
+// hint used to pass through verbatim and make the SDK throw "Could not write
+// Message" (e.g. ?unit=furlongs), so normalize it before touching the encoder.
+function normalizePoolUnit(hint) {
+  const t = String(hint ?? "").trim().toLowerCase();
+  return t === "statute" || t === "yards" || t === "yd" ? "statute" : "metric";
 }
 
 // Pool length: FIT stores meters (poolLength, scale 100, units m) plus a
@@ -199,25 +231,28 @@ export function sessionToFitInput(session = {}, opts = {}) {
 export function parsePoolLength(pool = 25, unitHint) {
   const YD = 0.9144;
   const round2 = (n) => Math.round(n * 100) / 100;
+  const unit = normalizePoolUnit(unitHint);
   if (typeof pool === "string") {
     const t = pool.trim().toLowerCase();
     const m = t.match(/^(\d+(?:\.\d+)?)\s*(m|meter|meters|yd|yds|y|yard|yards)?$/);
     if (m) {
       const value = parseFloat(m[1]);
-      const unit = m[2] || "";
-      if (unit.startsWith("yd") || unit === "y" || unit.startsWith("yard")) {
+      const explicit = m[2] || "";
+      if (explicit.startsWith("yd") || explicit === "y" || explicit.startsWith("yard")) {
         return { poolLength: round2(value * YD), poolLengthUnit: "statute" };
       }
-      return { poolLength: round2(value), poolLengthUnit: unitHint || "metric" };
+      // Unit-less numeric string ("25") with a yards hint means a yards pool:
+      // use the same conversion as "25yd" instead of labelling meters as yards.
+      // An explicit unit in the string ("25m"/"25yd") always wins over the hint.
+      if (!explicit && unit === "statute") return { poolLength: round2(value * YD), poolLengthUnit: "statute" };
+      return { poolLength: round2(value), poolLengthUnit: "metric" };
     }
   }
   const n = Number(pool);
-  if (n > 0) {
-    // Heuristic for bare numbers: common yards-pool marker 22.86 (≈25yd) or
-    // explicit statute hint means yards display; otherwise meters.
-    if (unitHint === "statute" || unitHint === "yards" || unitHint === "yd") {
-      return { poolLength: round2(n), poolLengthUnit: "statute" };
-    }
+  if (Number.isFinite(n) && n > 0) {
+    // Bare number + yards hint: interpret the number as yards (25 -> 22.86 m)
+    // so stored meters and the statute display hint describe the same pool.
+    if (unit === "statute") return { poolLength: round2(n * YD), poolLengthUnit: "statute" };
     return { poolLength: round2(n), poolLengthUnit: "metric" };
   }
   return { poolLength: 25, poolLengthUnit: "metric" };
@@ -227,6 +262,9 @@ export function parsePoolLength(pool = 25, unitHint) {
 export function encodeFitWorkout(input, { timeCreated = new Date(), serialNumber = null } = {}) {
   const steps = input.steps || [];
   if (!steps.length) throw new Error("No workout steps to encode.");
+  for (const [i, s] of steps.entries()) {
+    if (!s || typeof s !== "object") throw new Error(`Invalid step ${i + 1}: expected an object.`);
+  }
   const encoder = new Encoder();
   encoder.onMesg(Profile.MesgNum.FILE_ID, {
     type: "workout",
@@ -236,12 +274,12 @@ export function encodeFitWorkout(input, { timeCreated = new Date(), serialNumber
     timeCreated,
   });
   encoder.onMesg(Profile.MesgNum.WORKOUT, {
-    sport: "swimming",
-    subSport: "lapSwimming",
+    sport: input.sport || "swimming",
+    subSport: input.subSport || "lapSwimming",
     numValidSteps: steps.length,
     wktName: String(input.name || "SwimPlan").slice(0, 32),
     poolLength: Number(input.poolLength) || 25,
-    poolLengthUnit: input.poolLengthUnit || "metric",
+    poolLengthUnit: normalizePoolUnit(input.poolLengthUnit),
   });
   for (const s of steps) encoder.onMesg(Profile.MesgNum.WORKOUT_STEP, s);
   return { bytes: Buffer.from(encoder.close()), numSteps: steps.length };

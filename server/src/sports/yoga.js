@@ -1,0 +1,42 @@
+// Yoga / mobility sport module — imported into the shared sports catalog.
+export default {
+  id: "yoga",
+  label: "Yoga",
+  icon: "🧘",
+  tagline: "Mobility, flexibility, balance & breathwork",
+  hk: { hkActivityType: "yoga", hkActivityValue: 67, watchIcon: "figure.flexibility" },
+  activity: "yoga",
+  location: "indoor",
+  fit: { sport: "training", subSport: "yoga" },
+  equipment: ["bodyweight", "none", "mat"],
+  keywords: [
+    "yoga", "yogi", "yogis", "mobility", "flexibility", "stretch", "stretching",
+    "breathwork", "balance", "vinyasa", "hatha", "asana",
+    "sun salutation", "downward dog", "cat cow", "pose", "poses", "mat",
+  ],
+  samplePrompts: [
+    "3 yoga days, mobility flow, 30 min",
+    "2 yoga days, gentle stretching and breathwork, 45 min",
+    "4 yoga days, balance and strength flow, 60 min",
+  ],
+  splits: {
+    1: ["Mobility Flow"],
+    2: ["Gentle Yoga", "Recovery Stretch"],
+    3: ["Gentle Yoga", "Mobility Flow", "Balance Flow"],
+    4: ["Gentle Yoga", "Mobility Flow", "Strength Yoga", "Recovery Stretch"],
+    5: ["Gentle Yoga", "Alignment Drill", "Mobility Flow", "Strength Yoga", "Balance Flow"],
+    6: ["Gentle Yoga", "Alignment Drill", "Mobility Flow", "Strength Yoga", "Balance Flow", "Recovery Stretch"],
+  },
+  warmup: "3 min gentle breathing + joint circles",
+  cooldown: "5 min slow stretch + deep breathing",
+  blocks: [
+    { name: "Sun Salutation", focus: "technique", reps: { beginner: "3 × 60s", intermediate: "5 × 60s", advanced: "7 × 60s" }, restSec: 30, met: 3, note: "Link each movement to the breath" },
+    { name: "Cat Cow", focus: "mobility", reps: { beginner: "2 × 60s", intermediate: "2 × 90s", advanced: "3 × 90s" }, restSec: 20, met: 2, note: "Move slowly through the spine" },
+    { name: "Downward Dog", focus: "strength", reps: { beginner: "3 × 30s", intermediate: "3 × 60s", advanced: "3 × 90s" }, restSec: 30, met: 3.5, note: "Press the floor away and lengthen the spine" },
+    { name: "Warrior II", focus: "strength", reps: { beginner: "2 × 60s", intermediate: "3 × 60s", advanced: "3 × 90s" }, restSec: 30, met: 4, note: "Sink into the front heel" },
+    { name: "Tree Pose", focus: "balance", reps: { beginner: "3 × 30s", intermediate: "3 × 60s", advanced: "2 × 90s" }, restSec: 30, met: 3, note: "Keep a soft, steady gaze" },
+    { name: "Hip Mobility Flow", focus: "core", reps: { beginner: "3 min flow", intermediate: "5 min flow", advanced: "8 min flow" }, restSec: 30, met: 3, note: "Open the hips with slow transitions" },
+    { name: "Breathwork + Stretch", focus: "recovery", reps: { beginner: "2 × 60s", intermediate: "2 × 90s", advanced: "3 × 90s" }, restSec: 20, met: 2, note: "Long exhales into each stretch" },
+    { name: "Recovery Stretch", focus: "recovery", reps: { beginner: "3 min flow", intermediate: "5 min flow", advanced: "8 min flow" }, restSec: 0, met: 2, note: "Gentle, fully supported holds" },
+  ],
+};

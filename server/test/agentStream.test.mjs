@@ -120,7 +120,15 @@ describe("streaming generation", () => {
 
   it("throws after retries when the gateway is down (route falls back locally)", async () => {
     server.failCount = 2; // both attempts fail, so the caller must fall back
-    await assert.rejects(() => streamWorkoutWithAI({ prompt: "3 swim days" }), /HTTP 503/);
+    const events = [];
+    await assert.rejects(
+      () => streamWorkoutWithAI({ prompt: "3 swim days", onProgress: (e) => events.push(e) }),
+      /HTTP 503/,
+    );
+    const retry = events.find((e) => e.type === "status" && e.message.startsWith("Retrying"));
+    assert.ok(retry, "expected a retry status event");
+    assert.match(retry.message, /HTTP 503/, "retry status should report the real error");
+    assert.doesNotMatch(retry.message, /invalid JSON/, "HTTP failure is not a JSON error");
   });
 
   it("does not retry once the client aborts", async () => {

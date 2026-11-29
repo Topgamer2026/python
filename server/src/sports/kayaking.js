@@ -1,0 +1,41 @@
+// Kayaking / paddling sport definition for the multi-sport catalog.
+export default {
+  id: "kayaking",
+  label: "Kayaking",
+  icon: "🛶",
+  tagline: "Paddling intervals, technique & endurance on the water",
+  hk: { hkActivityType: "paddling", hkActivityValue: 62, watchIcon: "figure.kayaking" },
+  activity: "crossTraining",
+  location: "outdoor",
+  fit: { sport: "paddling", subSport: "whitewater" },
+  equipment: ["kayak", "paddle", "none"],
+  keywords: [
+    "kayak", "kayaking", "paddle", "paddling", "canoe", "canoeing",
+    "whitewater", "flatwater", "sea kayak", "sup", "stand up paddle",
+  ],
+  samplePrompts: [
+    "3 kayaking days, flatwater endurance, 40 min",
+    "2 kayaking days, paddle technique drills, 45 min",
+    "4 kayaking days, whitewater intervals, 60 min",
+  ],
+  splits: {
+    1: ["Flatwater Paddle + Technique"],
+    2: ["Technique Paddle", "Endurance Paddle"],
+    3: ["Technique Paddle", "Endurance Paddle", "Interval Paddle"],
+    4: ["Recovery Paddle", "Technique Paddle", "Endurance Paddle", "Interval Paddle"],
+    5: ["Recovery Paddle", "Technique Paddle", "Endurance Paddle", "Tempo Paddle", "Interval Paddle"],
+    6: ["Recovery Paddle", "Technique Paddle", "Endurance Paddle", "Tempo Paddle", "Sprint Paddle", "Long Sea Kayak"],
+  },
+  warmup: "5 min easy paddle + shoulder and hip mobility",
+  cooldown: "5 min easy paddle + light shoulder stretch",
+  blocks: [
+    { name: "Flatwater Endurance", focus: "endurance", reps: { beginner: "20 min steady", intermediate: "30 min steady", advanced: "45 min steady" }, restSec: 0, met: 7, note: "Relaxed cadence, steady stroke" },
+    { name: "Long Sea Kayak", focus: "endurance", reps: { beginner: "45 min steady", intermediate: "75 min steady", advanced: "120 min steady" }, restSec: 0, met: 6.5, note: "Settle into a sustainable rhythm" },
+    { name: "500m Repeats", focus: "interval", reps: { beginner: "2 × 500m", intermediate: "4 × 500m", advanced: "6 × 500m" }, restSec: 120, met: 10, note: "Strong, even strokes with clean exits" },
+    { name: "Sprint Intervals", focus: "interval", reps: { beginner: "6 × 30s", intermediate: "8 × 30s", advanced: "10 × 30s" }, restSec: 60, met: 11, note: "Explosive strokes, then full recovery" },
+    { name: "Paddle Technique Drill", focus: "technique", reps: { beginner: "4 × 2min drill", intermediate: "5 × 2min drill", advanced: "6 × 2min drill" }, restSec: 60, met: 5, note: "Focus on catch, torso rotation and blade entry" },
+    { name: "Tempo Paddle", focus: "tempo", reps: { beginner: "10 min tempo", intermediate: "20 min tempo", advanced: "2 × 15 min tempo" }, restSec: 120, met: 9, note: "Comfortably hard, sustained effort" },
+    { name: "Recovery Paddle", focus: "recovery", reps: { beginner: "10 min easy", intermediate: "15 min easy", advanced: "20 min easy" }, restSec: 0, met: 4.5, note: "Very light strokes, loose shoulders" },
+    { name: "Resistance Strength", focus: "strength", reps: { beginner: "4 × 2min resistance", intermediate: "5 × 3min resistance", advanced: "6 × 3min resistance" }, restSec: 60, met: 6, note: "Controlled resistance, rotate from the core" },
+  ],
+};

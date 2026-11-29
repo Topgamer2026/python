@@ -11,5 +11,7 @@
   (Tavily → Firecrawl → Parallel → Exa → DuckDuckGo, automatic fallback) and
   injects short cited context into the AI prompt. Search failure never blocks
   plan generation.
-- Remain a web-based swimming workout generator. Explain Apple platform limits
-  instead of requesting iCloud passwords; CloudKit sync stays disabled locally.
+- Remain a web-based, multi-sport workout generator (swimming, running,
+  cycling, rowing, strength, walking, yoga, HIIT, Pilates, triathlon and
+  kayaking). Explain Apple platform limits instead of requesting iCloud
+  passwords; CloudKit sync stays disabled locally.

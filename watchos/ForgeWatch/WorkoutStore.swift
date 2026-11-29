@@ -183,6 +183,9 @@ class WorkoutStore: ObservableObject {
         case "highIntensityIntervalTraining": return .highIntensityIntervalTraining
         case "flexibility": return .flexibility
         case "coreTraining": return .coreTraining
+        case "walking": return .walking
+        case "yoga": return .yoga
+        case "paddling", "multisport", "crossTraining": return .crossTraining
         case "swimming": return .swimming
         default: return .traditionalStrengthTraining
         }

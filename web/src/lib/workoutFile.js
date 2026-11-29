@@ -25,8 +25,9 @@
 
 import { Buffer } from "./buffer.js";
 
-// Browser shim: the Web Crypto API provides UUID generation.
+// Browser shim: Web Crypto provides UUIDs.
 const randomUUID = () => crypto.randomUUID();
+import { getSport } from "./sports.js";
 
 export const ACTIVITY = {
   swimming: 46, running: 37, walking: 52, cycling: 13, hiking: 24,
@@ -65,20 +66,118 @@ const str = (field, value) => {
 const msg = (field, body) => Buffer.concat([tag(field, 2), varint(body.length), body]);
 
 // ---------- goal text parsing ----------
+// Count prefix of an "N x goal" expression. Numeric text that is not a
+// positive integer is an error: a bad {{var}} must not silently collapse the
+// block to a single step or truncate 2.5 to 2. Non-numeric text is simply not
+// an interval expression (the original parseInt behavior is preserved).
+function parseIterations(text) {
+  const countText = String(text).trim();
+  const numeric = countText === "" ? NaN : Number(countText);
+  if (Number.isFinite(numeric) && (!Number.isInteger(numeric) || numeric <= 0)) {
+    throw new Error("Interval count must be a positive integer.");
+  }
+  if (Number.isFinite(numeric)) return numeric;
+  const parsed = parseInt(countText, 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
 // "8 × 50m" -> { iterations: 8, meters: 50 }  (× or x, decimals ok)
 // Yards pools: "8 x 50yd" / "8 × 50 yards" -> meters (1 yd = 0.9144 m).
 export function parseIntervalReps(reps = "") {
   const cleaned = String(reps).replaceAll("×", "x");
   const parts = cleaned.split("x");
   if (parts.length !== 2) return null;
-  const iterations = parseInt(parts[0].trim(), 10);
+  const iterations = parseIterations(parts[0]);
   const m = parts[1].trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(yd|yds|yard|yards|m)$/);
-  if (!Number.isInteger(iterations) || iterations <= 0 || !m) return null;
+  if (iterations == null || !m) return null;
   const value = parseFloat(m[1]);
   if (!(value > 0)) return null;
   const unit = m[2];
   const meters = unit === "m" ? value : value * 0.9144;
   return { iterations, meters };
+}
+
+// Unified interval parser: "8 × 50m" / "8 × 50yd" / "4 × 4min" / "8 × 30s"
+// -> { iterations, kind: 'distance'|'time', value, unit }. Distance values are
+// meters, time values are seconds (via parseSeconds()). parseIntervalReps()
+// above stays separate — the golden fixtures depend on its exact encoding.
+export function parseIntervalGoal(reps = "") {
+  const cleaned = String(reps).replaceAll("×", "x");
+  const parts = cleaned.split("x");
+  if (parts.length !== 2) return null;
+  const iterations = parseIterations(parts[0]);
+  if (iterations == null) return null;
+  const goal = parts[1].trim().toLowerCase();
+  if (!goal) return null;
+
+  // Distance first (m/yd/km/mi), then time (s/min/h). The trailing \b keeps
+  // "m" from swallowing "min".
+  const distance = goal.match(/^(\d+(?:\.\d+)?)\s*(kilometers?|km|miles?|mi|yards?|yds?|meters?|m)\b/);
+  if (distance) {
+    const u = distance[2];
+    const unit = u.startsWith("kil") || u === "km" ? "km"
+      : u.startsWith("mi") ? "mi"
+      : u.startsWith("yd") || u.startsWith("yard") ? "yd" : "m";
+    // Normalize words ("50 yards" -> "50yd") before parseMeters().
+    const value = parseMeters(`${distance[1]}${unit}`);
+    if (value == null || !(value > 0)) return null;
+    return { iterations, kind: "distance", value, unit };
+  }
+  const time = goal.match(/^(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|s|secs?|seconds?)\b/);
+  if (!time) {
+    // Bare numeric reps ("3 × 10") are N sets of an un-timed, un-measured
+    // exercise (strength, step-ups, pilates footwork). Encode them as an open
+    // work step repeated N times rather than as a bogus 10-second goal.
+    return /^\d+(?:\.\d+)?$/.test(goal) && Number(goal) > 0
+      ? { iterations, kind: "count" }
+      : null;
+  }
+  const value = parseSeconds(goal);
+  if (value == null || !(value > 0)) return null;
+  const u = time[2];
+  const unit = u === "h" || u.startsWith("hour") || u.startsWith("hr") ? "h"
+    : u.startsWith("min") ? "min" : "s";
+  return { iterations, kind: "time", value, unit };
+}
+
+// Multi-segment reps (triathlon bricks): "25 min bike + 15 min run",
+// "10 min swim → 20 min bike", "3 × 5min bike + 2min run". Each time/distance
+// token becomes its own work step; an optional "N x" prefix is the repeat
+// count. Only explicit separators (+, →, ⇒, ->, "then") expand a rep — a single
+// goal keeps its original encoding (the golden fixtures depend on that).
+// Returns null when there is no multi-segment expression or a segment has no
+// recognizable goal, so callers can fall back to the single-step path.
+export function parseRepSegments(reps = "") {
+  const cleaned = String(reps ?? "").trim().replaceAll("×", "x");
+  let iterations = 1;
+  let text = cleaned;
+  const prefix = cleaned.match(/^(\d+(?:\.\d+)?)\s*x\s+(.+)$/i);
+  if (prefix) {
+    const n = parseIterations(prefix[1]);
+    if (n == null) return null;
+    iterations = n;
+    text = prefix[2].trim();
+  }
+  const parts = text
+    .split(/\s*(?:\+|→|⇒|->)\s*|\s+then\s+/i)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length < 2) return null;
+  const goals = [];
+  for (const part of parts) {
+    const seconds = parseSeconds(part);
+    const meters = seconds == null ? parseMeters(part) : null;
+    if (seconds != null && seconds > 0) goals.push({ kind: "time", seconds });
+    else if (meters != null && meters > 0) goals.push({ kind: "distance", meters });
+    else return null;
+  }
+  return { iterations, goals };
+}
+
+// Backwards-compatible helper for callers that expect { iterations, seconds }.
+export function parseIntervalTime(reps = "") {
+  const goal = parseIntervalGoal(reps);
+  return goal?.kind === "time" ? { iterations: goal.iterations, seconds: goal.value } : null;
 }
 
 // First time token in free text: "40s", "90 seconds", "5min", "1min30s" -> seconds
@@ -134,7 +233,10 @@ function encodeStep(goal, displayName) {
 function encodeBlock(block) {
   // block: { repeat, steps: [{ purpose: 'work'|'recovery', goal, displayName }] }
   let body = Buffer.alloc(0);
-  for (const st of block.steps) {
+  for (const [i, st] of block.steps.entries()) {
+    if (!st || typeof st !== "object") {
+      throw new Error(`Invalid step ${i + 1}: expected an object with a goal.`);
+    }
     const istep = Buffer.concat([
       vint(1, PURPOSE[st.purpose] || PURPOSE.work),
       msg(2, encodeStep(st.goal, st.displayName)),
@@ -166,28 +268,51 @@ export function resolveVariables(text, vars = {}) {
   });
 }
 
+// ---------- session input validation ----------
+// Both file encoders surface these errors as a 400 JSON response via their
+// API handlers. Validate early so malformed client input never becomes a raw
+// TypeError (e.g. blocks:[null]) or a silently zeroed value.
+export function requireBlock(block, index = 0) {
+  if (!block || typeof block !== "object" || Array.isArray(block)) {
+    const got = block === null ? "null" : block === undefined ? "undefined" : typeof block;
+    throw new Error(`Invalid block ${index + 1}: expected an object with a reps field, got ${got}.`);
+  }
+  return block;
+}
+
+// Rest seconds. Absent/null means "no rest"; strings may contain {{vars}}.
+// Objects/arrays/booleans are rejected: Number([]) is 0 and Number({}) is NaN,
+// which previously turned a malformed restSec into a silent 0s rest step.
+export function restSecondsOf(restSec, vars = {}, index = 0) {
+  if (restSec == null) return 0;
+  if (typeof restSec !== "string" && typeof restSec !== "number") {
+    const kind = Array.isArray(restSec) ? "array" : typeof restSec;
+    throw new Error(`Rest value (restSec) in block ${index + 1} must be a number of seconds, got ${kind}.`);
+  }
+  const raw = typeof restSec === "string" ? resolveVariables(restSec, vars) : restSec;
+  const n = Number(raw);
+  if (typeof restSec === "string" && (raw.trim() === "" || !Number.isFinite(n))) {
+    throw new Error(`Rest value "${restSec}" is not a number of seconds.`);
+  }
+  if (!Number.isFinite(n)) {
+    throw new Error(`Rest value (restSec) in block ${index + 1} must be a number of seconds.`);
+  }
+  return n > 0 ? n : 0;
+}
+
 // ---------- SwimPlan session -> file input ----------
 // session: { title, day, warmup, cooldown, blocks: [{ name, reps, restSec, note }] }
 export function sessionToFileInput(session = {}, opts = {}) {
   const vars = opts.vars || {};
-  const restOf = (b) => {
-    const raw = typeof b.restSec === "string" ? resolveVariables(b.restSec, vars) : b.restSec;
-    const n = Number(raw);
-    if (typeof b.restSec === "string" && (raw === "" || Number.isNaN(n))) {
-      throw new Error(`Rest value "${b.restSec}" is not a number of seconds.`);
-    }
-    return n > 0 ? n : 0;
-  };
-  const blocks = (session.blocks || []).map((b) => {
-    const reps = resolveVariables(b.reps, vars);
-    const restSec = restOf({ ...b, reps });
-    const parsed = parseIntervalReps(reps);
-    if (parsed) {
-      const steps = [{
-        purpose: "work",
-        goal: { kind: "distance", meters: parsed.meters },
-        displayName: b.name || "Swim",
-      }];
+  const blocks = (session.blocks || []).map((entry, i) => {
+    const b = requireBlock(entry, i);
+    const rawReps = resolveVariables(b.reps, vars);
+    const reps = !/^\s*[+-]?\d+(?:\.\d+)?\s*[x×]/i.test(rawReps) && Number(b.sets) > 1 ? `${b.sets} × ${rawReps}` : rawReps;
+    const restSec = restSecondsOf(b.restSec, vars, i);
+    // Resolve the name too: a {{var}} in a block name must be filled in before
+    // it is used as a display name (and on the FIT path, before stroke detection).
+    const displayName = resolveVariables(b.name || getSport(session.sport).label, vars);
+    const addRest = (steps) => {
       if (restSec > 0) {
         steps.push({
           purpose: "recovery",
@@ -195,7 +320,29 @@ export function sessionToFileInput(session = {}, opts = {}) {
           displayName: "Rest",
         });
       }
-      return { repeat: parsed.iterations, steps };
+      return steps;
+    };
+    // Multi-segment bricks first: each leg gets its own work step in the same
+    // block, then an optional rest step; the whole block repeats N times.
+    const multi = parseRepSegments(reps);
+    if (multi) {
+      const steps = multi.goals.map((g) => ({
+        purpose: "work",
+        goal: g.kind === "distance"
+          ? { kind: "distance", meters: g.meters }
+          : { kind: "time", seconds: g.seconds },
+        displayName,
+      }));
+      return { repeat: multi.iterations, steps: addRest(steps) };
+    }
+    const parsed = parseIntervalGoal(reps);
+    if (parsed) {
+      const goal = parsed.kind === "distance"
+        ? { kind: "distance", meters: parsed.value }
+        : parsed.kind === "time"
+          ? { kind: "time", seconds: parsed.value }
+          : { kind: "open" }; // count-only reps: open step, no time/distance goal
+      return { repeat: parsed.iterations, steps: addRest([{ purpose: "work", goal, displayName }]) };
     }
     // Non "N x Mm" reps: best-effort single work step (time > distance > open).
     const secs = parseSeconds(reps);
@@ -203,24 +350,27 @@ export function sessionToFileInput(session = {}, opts = {}) {
     const goal = secs != null
       ? { kind: "time", seconds: secs }
       : meters != null ? { kind: "distance", meters } : { kind: "open" };
-    return { repeat: 1, steps: [{ purpose: "work", goal, displayName: b.name || "Swim" }] };
+    return { repeat: 1, steps: [{ purpose: "work", goal, displayName }] };
   });
 
-  const warmupMeters = parseMeters(resolveVariables(session.warmup, vars));
-  const cooldownMeters = parseMeters(resolveVariables(session.cooldown, vars));
+  const warmText = resolveVariables(session.warmup, vars);
+  const coolText = resolveVariables(session.cooldown, vars);
+  // Generated sessions carry their sport; older saved plans default to swimming.
+  const sport = getSport(session.sport);
+  const goalFor = (text) => {
+    const meters = parseMeters(text);
+    if (meters != null) return { kind: "distance", meters };
+    const seconds = parseSeconds(text);
+    if (seconds != null) return { kind: "time", seconds };
+    return { kind: "open" };
+  };
   return {
-    name: opts.name || `SwimPlan Day ${session.day || 1}: ${session.title || "Pool Swim"}`,
-    activity: "swimming",
-    location: "indoor",
-    warmup: {
-      goal: warmupMeters != null ? { kind: "distance", meters: warmupMeters } : { kind: "open" },
-      displayName: "Warm-up",
-    },
+    name: opts.name || `SwimPlan Day ${session.day || 1}: ${session.title || sport.label}`,
+    activity: opts.activity || sport.activity,
+    location: opts.location || sport.location,
+    warmup: { goal: goalFor(warmText), displayName: "Warm-up" },
     blocks,
-    cooldown: {
-      goal: cooldownMeters != null ? { kind: "distance", meters: cooldownMeters } : { kind: "open" },
-      displayName: "Cool-down",
-    },
+    cooldown: { goal: goalFor(coolText), displayName: "Cool-down" },
   };
 }
 
@@ -233,7 +383,12 @@ export function encodeWorkoutFile(input, planId = null) {
   body = Buffer.concat([body, vint(2, LOCATION[input.location] ?? LOCATION.indoor)]);
   body = Buffer.concat([body, str(3, input.name)]);
   if (input.warmup) body = Buffer.concat([body, msg(4, encodeStep(input.warmup.goal, input.warmup.displayName))]);
-  for (const b of input.blocks || []) body = Buffer.concat([body, msg(5, encodeBlock(b))]);
+  for (const [i, b] of (input.blocks || []).entries()) {
+    if (!b || typeof b !== "object" || !Array.isArray(b.steps)) {
+      throw new Error(`Invalid block ${i + 1}: expected an object with steps.`);
+    }
+    body = Buffer.concat([body, msg(5, encodeBlock(b))]);
+  }
   if (input.cooldown) body = Buffer.concat([body, msg(6, encodeStep(input.cooldown.goal, input.cooldown.displayName))]);
   return {
     bytes: Buffer.concat([str(9, id), msg(11, body), vint(1000, 1), vint(1002, 5)]),
@@ -241,6 +396,22 @@ export function encodeWorkoutFile(input, planId = null) {
   };
 }
 
-export function workoutFilename(name) {
-  return `swim-${randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase()}.workout`;
+// Short filename slugs keyed by both sport id and .workout activity name.
+// Swimming (and anything unknown) keeps the exact swim-XXXXXXXXXX.workout shape.
+const FILE_PREFIX = {
+  swimming: "swim", swim: "swim",
+  running: "run", run: "run", jogging: "run",
+  cycling: "bike", bike: "bike", ride: "bike", bicycling: "bike",
+  rowing: "row", walking: "walk", hiking: "hike",
+  yoga: "yoga", pilates: "pilates",
+  strength: "strength", functionalStrengthTraining: "strength",
+  coreTraining: "core", hiit: "hiit", highIntensityIntervalTraining: "hiit",
+  triathlon: "tri", kayaking: "paddle", crossTraining: "cross",
+  elliptical: "elliptical", stairClimbing: "stair",
+};
+
+export function workoutFilename(name, sport = "swimming") {
+  const key = String(sport || "swimming").toLowerCase().trim();
+  const prefix = FILE_PREFIX[key] || "swim";
+  return `${prefix}-${randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase()}.workout`;
 }

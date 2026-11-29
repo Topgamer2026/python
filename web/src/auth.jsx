@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import { useLocation } from 'wouter'
 
 const AuthContext = createContext(null)
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, '')
 
 async function request(path, options = {}) {
   const res = await fetch(path, {
@@ -88,6 +89,11 @@ function AuthForm({ mode }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const isSignUp = mode === 'sign-up'
+  // Shared-page CTA links add ?next=… so signing in returns to that plan.
+  const requestedNext = new URLSearchParams(window.location.search).get('next')
+  const next = requestedNext && requestedNext.startsWith('/') && !requestedNext.startsWith('//')
+    ? requestedNext
+    : '/'
 
   async function submit(e) {
     e.preventDefault()
@@ -95,7 +101,7 @@ function AuthForm({ mode }) {
     try {
       if (isSignUp) await signUp(email, password, name)
       else await signIn(email, password)
-      navigate('/')
+      navigate(next)
     } catch (err) {
       setError(err.message || 'Could not sign in')
     } finally {
@@ -120,7 +126,7 @@ function AuthForm({ mode }) {
       </label>
       {error && <p className="auth-error" role="alert">{error}</p>}
       <button type="submit" disabled={busy}>{busy ? 'Working…' : isSignUp ? 'Create account' : 'Sign in'}</button>
-      <p className="mut">{isSignUp ? 'Already have an account? ' : 'New here? '}<a href={isSignUp ? '/sign-in' : '/sign-up'}>{isSignUp ? 'Sign in' : 'Create one'}</a></p>
+      <p className="mut">{isSignUp ? 'Already have an account? ' : 'New here? '}<a href={`${basePath}${isSignUp ? '/sign-in' : '/sign-up'}`}>{isSignUp ? 'Sign in' : 'Create one'}</a></p>
     </form>
   )
 }

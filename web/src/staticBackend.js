@@ -12,6 +12,7 @@ import {
   generateWorkout, generateWorkoutWithAI, streamWorkoutWithAI,
 } from "./lib/agent.js";
 import { webSearch } from "./lib/webSearch.js";
+import { publicSports, validatePromptForSport, detectSport, getSport } from "./lib/sports.js";
 import { sessionToFileInput, encodeWorkoutFile, workoutFilename } from "./lib/workoutFile.js";
 import { sessionToFitInput, encodeFitWorkout, fitFilename } from "./lib/fitFile.js";
 import {
@@ -19,10 +20,21 @@ import {
   getUserByEmail, getUserById, createUser, createSession, getSessionUser,
   deleteSession, hashPassword, verifyPassword,
 } from "./lib/localDb.js";
+import { createShare, shareDetail, addComment, toggleStar, displayName } from "./lib/sharing.js";
 
 const BASE_URL = import.meta.env.BASE_URL || "/";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DUP_EMAIL = "An account with that email already exists.";
 const SHARE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+// Only catalog ids are valid sport selections. getSport() falls back to
+// swimming for anything unknown, so validate explicitly before using it.
+const SPORT_IDS = new Set(publicSports().map(s => s.id));
+function knownSport(id) {
+  return SPORT_IDS.has(String(id ?? "").trim().toLowerCase());
+}
+function normalizeProfile(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
 
 // ---------- tiny response helpers ----------
 function json(body, status = 200, headers = {}) {
@@ -92,6 +104,48 @@ function findShared(code) {
   }
   return null;
 }
+// Match the server's two distinct 404s for a live share code whose workout was
+// removed (an embedded ?d= payload is still served by findShared above).
+function shareLookupError(code) {
+  const clean = String(code || "").toUpperCase().trim();
+  const db = getDb();
+  const share = (db.shares || []).find(s => s.code === clean);
+  if (share && !(db.workouts || []).some(w => w.id === share.workoutId)) {
+    return "That workout was deleted. Generate a new plan on your computer.";
+  }
+  return "Code not found. On your computer, tap 'Send to Watch' for a fresh code.";
+}
+// The social link embeds the plan too, so another device can open it without
+// a server. Comments and stars live in this browser's share record.
+function socialShareUrl(code, workout) {
+  const path = `${BASE_URL.replace(/\/$/, "")}/s/${code}`;
+  const url = new URL(path, window.location.origin);
+  url.searchParams.set("d", encodePayload({ code, workout }));
+  return url.href;
+}
+function ensureShared(code) {
+  const clean = String(code || "").toUpperCase().trim();
+  const found = findShared(clean);
+  if (!found) return null;
+  const db = getDb();
+  db.shares = db.shares || [];
+  db.workouts = db.workouts || [];
+  let share = db.shares.find(s => s.code === clean || s.workoutId === found.workout.id);
+  if (!share) {
+    share = {
+      code: clean,
+      workoutId: found.workout.id,
+      ownerId: found.workout.ownerId || null,
+      ownerEmail: found.workout.ownerEmail || null,
+      createdAt: found.workout.createdAt || new Date().toISOString(),
+      comments: [], stars: [],
+    };
+    db.shares.unshift(share);
+  }
+  if (!db.workouts.some(w => w.id === found.workout.id)) db.workouts.unshift(found.workout);
+  saveDb(db);
+  return { db, share, workout: found.workout };
+}
 function sessionForDay(workout, day) {
   const sessions = workout?.sessions || [];
   const n = parseInt(day, 10);
@@ -120,34 +174,53 @@ function requireUser() {
 }
 function argsFrom(body) {
   const prompt = String(body?.prompt || "");
-  const profile = body?.profile && typeof body.profile === "object" ? body.profile : {};
+  // Treat a non-object profile (null, string, array, ...) as empty so a
+  // malformed request cannot throw in the fetch shim.
+  const profile = normalizeProfile(body?.profile);
   if (!prompt && Object.keys(profile).length === 0) {
-    return { error: "Tell the swim planner something, e.g. '3 swim days, freestyle endurance, 30 min'." };
+    return { error: "Pick a sport and describe the workout you want, e.g. '3 run days, endurance, 30 min'." };
   }
+  const rawSport = profile.sport;
+  const hasSport = rawSport !== undefined && rawSport !== null && String(rawSport).trim() !== "";
+  if (hasSport && !knownSport(rawSport)) return { error: "Unknown sport." };
+  const sport = hasSport ? String(rawSport).trim().toLowerCase() : (detectSport(prompt) || "swimming");
+  const validation = validatePromptForSport(prompt, sport);
+  if (!validation.ok) return { validation };
   return { prompt, profile, user: { weightKg: Number(body?.weightKg) || 75 }, useWebSearch: body?.useWebSearch === true };
 }
 
 // ---------- meta (same feature map as the server, static-mode notes) ----------
 function meta() {
   return json({
-    app: "SwimPlan — swimming workout generator (GitHub Pages edition)",
+    app: "SwimPlan — multi-sport workout generator (GitHub Pages edition)",
+    sports: {
+      list: "GET /api/sports → catalog of selectable sports",
+      validate: "POST /api/sports/validate { prompt, sport } → { ok, reason?, choices? }",
+      ids: publicSports().map((s) => s.id),
+    },
     mode: "static / in-browser backend",
     storage: "this browser's localStorage (accounts, plans, templates, shares, completions)",
     auth: { configured: true, provider: "browser PBKDF2 accounts", mode: "email + password, session in localStorage" },
+    sharing: {
+      create: "POST /api/shares { workoutId } (signed in) → { code, url, watchUrl } — public /s/:code link",
+      open: "GET /api/shares/:code (public — decodes the plan from the share URL) → workout + comments + stars",
+      comment: "POST /api/shares/:code/comments { text } (signed in) — stored in this browser only",
+      star: "POST /api/shares/:code/star (signed in) — toggles this account's star in this browser",
+    },
     appleWatch: {
       supported: true,
       how: "web-view",
       needsIPhone: true,
       needsCompanionApp: false,
       needsIcloudPassword: false,
-      computerFlow: "Generate a swim plan in chat, then download an individually named Apple .workout file for each session.",
-      watchFlow: "Transfer the downloaded .workout file to iPhone, tap it, and use Fitness → Add to put the custom swim on Apple Watch.",
+      computerFlow: "Generate a multi-sport workout plan in chat, then download an individually named Apple .workout file for each session.",
+      watchFlow: "Transfer the downloaded .workout file to iPhone, tap it, and use Fitness → Add to put the sport-specific workout on Apple Watch.",
       limitation: "On a static host the Watch share link carries the plan in its URL, so no server is needed. The .workout byte format is experimental and community reverse-engineered; Apple may change it.",
       endpoints: {
         share: "POST /api/workouts/:id/share (signed in) → { code, url }",
         openOnWatch: "GET /api/share/:code (public — decodes the plan from the share URL)",
         workoutFile: "POST /api/workout-file { session } → Apple .workout bytes (experimental)",
-        fitFile: "POST /api/workout-fit { session, poolLength? } → Garmin FIT swim workout",
+        fitFile: "POST /api/workout-fit { session, poolLength? } → sport-specific FIT derived from the plan",
         templates: "GET/POST /api/templates, DELETE /api/templates/:id",
       },
       credit: {
@@ -156,7 +229,7 @@ function meta() {
       },
     },
     agent: {
-      type: "Kilo Gateway free lane (keyless) with local deterministic fallback",
+      type: "JarvisClaw free keyless text API (CORS-enabled) → Pollinations → Kilo Gateway → local deterministic fallback",
       storage: "localStorage",
       endpoint: "POST /api/agent/generate { prompt, profile }",
       streamEndpoint: "POST /api/agent/generate/stream → SSE: status, search, delta, fallback, result, error",
@@ -174,6 +247,10 @@ async function handle(pathname, method, body, init, url) {
   const authToken = currentToken();
   let match;
 
+  // Bare /api is not an endpoint; the server's app.use("/api") catch-all
+  // answers it with JSON rather than letting the SPA return index.html.
+  if (pathname === "/api") return json({ error: `Unknown API route: ${method} /` }, 404);
+
   // ---- auth ----
   if (pathname === "/api/auth/register" && method === "POST") {
     const email = String(body?.email || "").trim().toLowerCase();
@@ -181,9 +258,15 @@ async function handle(pathname, method, body, init, url) {
     const name = String(body?.name || "").trim().slice(0, 80);
     if (!EMAIL_RE.test(email)) return json({ error: "Enter a valid email address." }, 400);
     if (password.length < 8) return json({ error: "Password must be at least 8 characters." }, 400);
-    if (getUserByEmail(email)) return json({ error: "An account with that email already exists." }, 409);
+    if (getUserByEmail(email)) return json({ error: DUP_EMAIL }, 409);
     const id = uuid("u_");
-    const user = createUser({ id, email, passwordHash: await hashPassword(password), name, createdAt: new Date().toISOString() });
+    const passwordHash = await hashPassword(password);
+    // hashPassword yields to the event loop, so a second concurrent register
+    // can pass the check above while this one is hashing. Re-check with no await
+    // before createUser so check + insert are atomic (mirrors the server's
+    // withDb lock) and the loser gets the same 409 instead of a duplicate user.
+    if (getUserByEmail(email)) return json({ error: DUP_EMAIL }, 409);
+    const user = createUser({ id, email, passwordHash, name, createdAt: new Date().toISOString() });
     const token = newSessionToken();
     createSession(token, id, sessionExpiry());
     setCurrentToken(token);
@@ -212,12 +295,29 @@ async function handle(pathname, method, body, init, url) {
 
   if (pathname === "/api/meta" && method === "GET") return meta();
 
+  // ---- sports catalog + prompt/sport compatibility check ----
+  if (pathname === "/api/sports" && method === "GET") {
+    return json({ sports: publicSports() });
+  }
+  if (pathname === "/api/sports/validate" && method === "POST") {
+    const a = requireUser(); if (a.error) return json({ error: a.error }, a.status);
+    const prompt = String(body?.prompt || "").trim();
+    if (!prompt) return json({ error: "Type a workout request first." }, 400);
+    const rawSport = body?.sport;
+    const hasSport = rawSport !== undefined && rawSport !== null && String(rawSport).trim() !== "";
+    if (hasSport && !knownSport(rawSport)) return json({ error: "Unknown sport." }, 400);
+    // Missing/empty sport keeps the legacy swimming default.
+    const sport = hasSport ? String(rawSport).trim().toLowerCase() : "swimming";
+    return json(validatePromptForSport(prompt, sport));
+  }
+
   // ---- keyless web search ----
   if (pathname === "/api/web-search" && method === "POST") {
     const a = requireUser(); if (a.error) return json({ error: a.error }, a.status);
     const query = String(body?.query || "").trim();
     if (!query) return json({ error: "Enter a search query." }, 400);
-    const maxResults = Math.min(10, Math.max(1, Number(body?.maxResults) || 5));
+    const rawMaxResults = Number(body?.maxResults);
+    const maxResults = Math.round(Math.min(10, Math.max(1, rawMaxResults === 0 ? 1 : rawMaxResults || 5)));
     try {
       const { results, provider, attempts } = await webSearch(query, { maxResults });
       return json({ results, provider, attempts });
@@ -229,23 +329,30 @@ async function handle(pathname, method, body, init, url) {
   // ---- agent ----
   if (pathname === "/api/agent/generate" && method === "POST") {
     const a = requireUser(); if (a.error) return json({ error: a.error }, a.status);
-    const args = argsFrom(body); if (args.error) return json({ error: args.error }, 400);
+    const args = argsFrom(body);
+    if (args.error) return json({ error: args.error }, 400);
+    if (args.validation) return json({ error: args.validation.reason, validation: args.validation }, 400);
     const full = { ...args.profile, email: a.user.email };
-    let workout, source = "local";
+    let workout, visuals = [], source = "local";
     try {
-      workout = await generateWorkoutWithAI({ prompt: args.prompt, profile: full, user: args.user, useWebSearch: args.useWebSearch });
-      source = "kilo-free";
+      const generated = await generateWorkoutWithAI({ prompt: args.prompt, profile: full, user: args.user, useWebSearch: args.useWebSearch });
+      const { visuals: found, ...plan } = generated;
+      workout = plan;
+      visuals = found || [];
+      source = plan.source === "pollinations-free" ? "pollinations-free" : "kilo-free";
     } catch (err) {
       console.warn(`AI generation unavailable (${err.message}); using local planner.`);
       workout = generateWorkout({ prompt: args.prompt, profile: full, user: args.user });
     }
     saveGenerated(a.user, workout);
-    return json({ workout, owner: a.user, source });
+    return json({ workout, owner: a.user, source, visuals });
   }
 
   if (pathname === "/api/agent/generate/stream" && method === "POST") {
     const a = requireUser(); if (a.error) return json({ error: a.error }, a.status);
-    const args = argsFrom(body); if (args.error) return json({ error: args.error }, 400);
+    const args = argsFrom(body);
+    if (args.error) return json({ error: args.error }, 400);
+    if (args.validation) return json({ error: args.validation.reason, validation: args.validation }, 400);
     const full = { ...args.profile, email: a.user.email };
     const encoder = new TextEncoder();
     let cancelled = false;
@@ -321,15 +428,15 @@ async function handle(pathname, method, body, init, url) {
 
   if ((match = pathname.match(/^\/api\/share\/([^/]+)\/download\.(workout|fit)$/)) && method === "GET") {
     const found = findShared(decodeURIComponent(match[1]));
-    if (!found) return json({ error: "Code not found. On your computer, tap 'Send to Watch' for a fresh code." }, 404);
+    if (!found) return json({ error: shareLookupError(decodeURIComponent(match[1])) }, 404);
     const session = sessionForDay(found.workout, url.searchParams.get("day"));
     if (!session) return json({ error: "No session to encode." }, 404);
     try {
       if (match[2] === "workout") {
-        const input = sessionToFileInput(session, { name: `Pool Swim — ${session.title}` });
+        const input = sessionToFileInput(session, { name: `${getSport(session.sport).label} — ${session.title}` });
         const { bytes } = encodeWorkoutFile(input);
         return binary(bytes, {
-          filename: workoutFilename(input.name),
+          filename: workoutFilename(input.name, session?.sport || input.activity),
           extra: { "X-Workout-Experimental": "community reverse-engineered format; verify on device" },
         });
       }
@@ -339,17 +446,71 @@ async function handle(pathname, method, body, init, url) {
       return binary(bytes, {
         type: "application/vnd.ant.fit",
         filename: fitFilename(input.name),
-        extra: { "X-Fit-Sport": "swimming/lapSwimming", "X-Fit-Pool-Length": String(input.poolLength), "X-Fit-Pool-Unit": String(input.poolLengthUnit) },
+        extra: { "X-Fit-Sport": `${input.sport || "swimming"}/${input.subSport || "lapSwimming"}`, "X-Fit-Pool-Length": String(input.poolLength), "X-Fit-Pool-Unit": String(input.poolLengthUnit) },
       });
     } catch (e) {
-      return json({ error: `Could not encode file: ${e.message}` }, 400);
+      const extension = match[2] === "workout" ? ".workout" : ".fit";
+      return json({ error: `Could not encode ${extension} file: ${e.message}` }, 400);
     }
   }
 
   if ((match = pathname.match(/^\/api\/share\/([^/]+)$/)) && method === "GET") {
     const found = findShared(decodeURIComponent(match[1]));
-    if (!found) return json({ error: "Code not found. On your computer, tap 'Send to Watch' for a fresh code." }, 404);
+    if (!found) return json({ error: shareLookupError(decodeURIComponent(match[1])) }, 404);
     return json({ ok: true, code: found.code, workout: found.workout });
+  }
+
+  // ---- social shares: public plan page + account comments/stars ----
+  if (pathname === "/api/shares" && method === "POST") {
+    const a = requireUser(); if (a.error) return json({ error: a.error }, a.status);
+    const db = getDb();
+    const result = createShare(db, {
+      workoutId: String(body?.workoutId || ""),
+      user: a.user,
+      makeCode: newShareCode,
+    });
+    if (result.error) return json({ error: result.error }, result.status);
+    saveDb(db);
+    return json({
+      ok: true, code: result.share.code,
+      url: socialShareUrl(result.share.code, result.workout),
+      watchUrl: shareUrl(result.share.code, result.workout),
+      workoutId: result.workout.id, reused: result.reused,
+    });
+  }
+
+  if ((match = pathname.match(/^\/api\/shares\/([^/]+)\/comments$/)) && method === "POST") {
+    const a = requireUser(); if (a.error) return json({ error: a.error }, a.status);
+    const found = ensureShared(decodeURIComponent(match[1]));
+    if (!found) return json({ error: "Share link not found." }, 404);
+    const result = addComment(found.db, found.share.code, a.user, body?.text, { makeId: () => uuid("c_") });
+    if (result.error) return json({ error: result.error }, result.status);
+    saveDb(found.db);
+    return json({ ok: true, comment: result.comment });
+  }
+
+  if ((match = pathname.match(/^\/api\/shares\/([^/]+)\/star$/)) && method === "POST") {
+    const a = requireUser(); if (a.error) return json({ error: a.error }, a.status);
+    const found = ensureShared(decodeURIComponent(match[1]));
+    if (!found) return json({ error: "Share link not found." }, 404);
+    const result = toggleStar(found.db, found.share.code, a.user);
+    if (result.error) return json({ error: result.error }, result.status);
+    saveDb(found.db);
+    return json({ ok: true, ...result });
+  }
+
+  if ((match = pathname.match(/^\/api\/shares\/([^/]+)$/)) && method === "GET") {
+    const found = ensureShared(decodeURIComponent(match[1]));
+    if (!found) {
+      // Let the shared helper choose the message so a share whose workout was
+      // deleted reports the same error as the server's shareDetail.
+      const detail = shareDetail(getDb(), decodeURIComponent(match[1]), null, getUserById);
+      return json({ error: detail.error || "Share link not found. Ask for a fresh link." }, detail.status || 404);
+    }
+    const viewer = getSessionUser(currentToken());
+    const detail = shareDetail(found.db, found.share.code, viewer, getUserById);
+    if (detail.error) return json({ error: detail.error }, detail.status);
+    return json({ ...detail, viewer: viewer ? { id: viewer.id, name: displayName(viewer) } : null });
   }
 
   // ---- file encoders for hand-edited builder sessions ----
@@ -363,7 +524,7 @@ async function handle(pathname, method, body, init, url) {
       const input = sessionToFileInput(session, { ...(name ? { name } : {}), vars: vars || {} });
       const { bytes } = encodeWorkoutFile(input);
       return binary(bytes, {
-        filename: workoutFilename(input.name),
+        filename: workoutFilename(input.name, session?.sport || input.activity),
         extra: { "X-Workout-Experimental": "community reverse-engineered format; verify on device" },
       });
     } catch (e) { return json({ error: `Could not encode .workout file: ${e.message}` }, 400); }
@@ -381,7 +542,7 @@ async function handle(pathname, method, body, init, url) {
       return binary(bytes, {
         type: "application/vnd.ant.fit",
         filename: fitFilename(input.name),
-        extra: { "X-Fit-Sport": "swimming/lapSwimming", "X-Fit-Pool-Length": String(input.poolLength), "X-Fit-Pool-Unit": String(input.poolLengthUnit) },
+        extra: { "X-Fit-Sport": `${input.sport || "swimming"}/${input.subSport || "lapSwimming"}`, "X-Fit-Pool-Length": String(input.poolLength), "X-Fit-Pool-Unit": String(input.poolLengthUnit) },
       });
     } catch (e) { return json({ error: `Could not encode .fit file: ${e.message}` }, 400); }
   }
@@ -431,7 +592,7 @@ async function handle(pathname, method, body, init, url) {
   // ---- workouts ----
   if (pathname === "/api/workouts" && method === "GET") {
     const a = requireUser(); if (a.error) return json({ error: a.error }, a.status);
-    const mine = (getDb().workouts || []).filter(w => w.ownerId === a.user.id);
+    const mine = (getDb().workouts || []).filter(w => w.ownerId === a.user.id).slice(0, 100);
     return json({ workouts: mine });
   }
   if ((match = pathname.match(/^\/api\/workouts\/([^/]+)\/clone$/)) && method === "POST") {
@@ -459,6 +620,9 @@ async function handle(pathname, method, body, init, url) {
     const db = getDb();
     const w = (db.workouts || []).find(x => x.id === decodeURIComponent(match[1]));
     if (!w) return json({ error: "Workout not found" }, 404);
+    if (!(w.ownerId === a.user.id || w.ownerEmail === a.user.email)) {
+      return json({ error: "That plan belongs to a different account." }, 403);
+    }
     db.shares = db.shares || [];
     let share = db.shares.find(s => s.workoutId === w.id);
     if (!share) {
@@ -466,12 +630,14 @@ async function handle(pathname, method, body, init, url) {
       db.shares.unshift(share);
       db.shares = db.shares.slice(0, 200);
     }
-    w.status = "shared-to-watch-web-view";
+    // Match the server: the legacy push response stays deprecated, but a
+    // paired Watch polls /api/watch/pending for this status.
+    w.status = "pushed-to-watch";
     w.pushedAt = new Date().toISOString();
     saveDb(db);
     return json({
       ok: true, workoutId: w.id, code: share.code, url: shareUrl(share.code, w),
-      deprecated: "Native auto-push is not supported. Use the code + url above on the Watch browser, then enter intervals in Workout → Pool Swim → Custom.",
+      deprecated: "Native auto-push is not supported. Use the code + url above on the Watch browser, then enter intervals in Workout → the session's sport → Custom.",
       cloudKitNote: "local-browser",
     });
   }
@@ -479,6 +645,9 @@ async function handle(pathname, method, body, init, url) {
     const a = requireUser(); if (a.error) return json({ error: a.error }, a.status);
     const w = (getDb().workouts || []).find(x => x.id === decodeURIComponent(match[1]));
     if (!w) return json({ error: "Workout not found" }, 404);
+    if (!(w.ownerId === a.user.id || w.ownerEmail === a.user.email)) {
+      return json({ error: "That plan belongs to a different account." }, 403);
+    }
     return json({ workout: w });
   }
 
@@ -490,37 +659,47 @@ async function handle(pathname, method, body, init, url) {
     let code = "";
     do { code = String(Math.floor(100000 + Math.random() * 900000)); }
     while (db.pairingCodes.some(p => p.code === code && !p.claimedAt));
-    db.pairingCodes.unshift({ code, userId: a.user.id, email: a.user.email, createdAt: new Date().toISOString() });
+    db.pairingCodes.unshift({ code, userId: a.user.id, email: a.user.email, createdAt: new Date().toISOString(), claimedBy: null });
     db.pairingCodes = db.pairingCodes.slice(0, 200);
     saveDb(db);
     return json({ code, expiresInSec: 600, howTo: "On the Watch app type this 6-digit code. Watch needs only WiFi/cellular." });
   }
   if (pathname === "/api/pairing/claim" && method === "POST") {
-    const { code, watchDeviceId, watchName } = body || {};
-    if (!code || !watchDeviceId) return json({ error: "Send { code, watchDeviceId }" }, 400);
+    const { code, watchName } = body || {};
+    const device = String(body?.watchDeviceId || "").trim();
+    if (!code || !device) return json({ error: "Send { code, watchDeviceId }" }, 400);
     const db = getDb();
-    const rec = (db.pairingCodes || []).find(p => p.code === String(code).trim() && !p.claimedAt);
+    const rec = (db.pairingCodes || []).find(p => p.code === String(code).trim() && !p.claimedAt && !p.claimedBy);
     if (!rec) return json({ error: "Invalid or expired pairing code." }, 400);
     if (new Date(rec.createdAt).getTime() + 600000 < Date.now()) return json({ error: "Pairing code expired." }, 400);
     rec.claimedAt = new Date().toISOString();
+    rec.claimedBy = device;
     db.devices = db.devices || [];
-    let device = db.devices.find(d => d.deviceId === watchDeviceId);
-    if (!device) {
-      device = { deviceId: watchDeviceId, userId: rec.userId, email: rec.email, pairedAt: rec.claimedAt };
-      db.devices.unshift(device);
+    let linked = db.devices.find(d => d.deviceId === device);
+    if (!linked) {
+      linked = { deviceId: device, userId: rec.userId, email: rec.email, pairedAt: rec.claimedAt };
+      db.devices.unshift(linked);
     }
-    if (watchName) device.watchName = watchName;
+    // Already paired: keep the original owner, and report the account this
+    // watch is actually linked to (same as the server backend).
+    if (watchName) linked.watchName = watchName;
     saveDb(db);
-    return json({ ok: true, userId: rec.userId, email: rec.email, message: "Watch paired." });
+    return json({ ok: true, userId: linked.userId, email: linked.email, message: "Watch paired. It can now poll /api/watch/pending standalone." });
   }
 
   // ---- watch-only polling / completions ----
   const watchDeviceId = (() => {
     const headers = init?.headers;
     if (!headers) return "";
-    if (typeof headers.get === "function") return headers.get("x-watch-device-id") || "";
-    if (Array.isArray(headers)) return (headers.find(h => h[0]?.toLowerCase() === "x-watch-device-id") || [])[1] || "";
-    return headers["x-watch-device-id"] || "";
+    if (typeof headers.get === "function") return String(headers.get("x-watch-device-id") || "").trim();
+    if (Array.isArray(headers)) {
+      return String((headers.find(h => String(h[0] || "").toLowerCase() === "x-watch-device-id") || [])[1] || "").trim();
+    }
+    // Plain objects are case-sensitive: normalize the keys first.
+    for (const [key, value] of Object.entries(headers)) {
+      if (String(key).toLowerCase() === "x-watch-device-id") return String(value ?? "").trim();
+    }
+    return "";
   })();
 
   if (pathname === "/api/watch/pending" && method === "GET") {
@@ -528,25 +707,49 @@ async function handle(pathname, method, body, init, url) {
     const db = getDb();
     const link = (db.devices || []).find(d => d.deviceId === watchDeviceId);
     if (!link) return json({ error: "Watch not paired. Claim a pairing code first.", needPairing: true }, 401);
-    const mine = (db.workouts || []).filter(w => (w.ownerId === link.userId || w.ownerEmail === link.email) && w.status === "pushed-to-watch");
+    const mine = (db.workouts || []).filter(w => (w.ownerId === link.userId || w.ownerEmail === link.email) && (w.status === "pushed-to-watch" || w.status === "shared-to-watch-web-view"));
     return json({ ok: true, email: link.email, count: mine.length, workouts: mine });
   }
   if (pathname === "/api/watch/complete" && method === "POST") {
     if (!watchDeviceId) return json({ error: "Missing x-watch-device-id" }, 400);
-    const { workoutId, dayIndex, durationMin, avgHr, source } = body || {};
+    const { workoutId, dayIndex, durationMin, avgHr, source, icloudRecord } = body || {};
     const db = getDb();
     const link = (db.devices || []).find(d => d.deviceId === watchDeviceId);
     if (!link) return json({ error: "Watch not paired. Claim a pairing code first.", needPairing: true }, 401);
     if (!workoutId) return json({ error: "Send { workoutId, dayIndex, durationMin }" }, 400);
-    if (!(db.workouts || []).some(x => x.id === workoutId)) return json({ error: "Workout not found" }, 404);
-    if (dayIndex !== undefined && (!Number.isInteger(dayIndex) || dayIndex < 0)) return json({ error: "dayIndex must be an integer >= 0" }, 400);
-    if (durationMin !== undefined && (!(Number(durationMin) > 0) || Number(durationMin) > 600)) return json({ error: "durationMin must be between 0 and 600" }, 400);
+    const w = (db.workouts || []).find(x => x.id === workoutId);
+    if (!w) return json({ error: "Workout not found" }, 404);
+    if (!(w.ownerId === link.userId || w.ownerEmail === link.email)) {
+      return json({ error: "That plan belongs to a different account." }, 403);
+    }
+    const sessions = w.sessions || [];
+    const idx = dayIndex ?? 0;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= sessions.length) {
+      return json({
+        error: sessions.length
+          ? `dayIndex must be an integer from 0 to ${sessions.length - 1}`
+          : "This workout has no sessions to complete.",
+      }, 400);
+    }
+    const minutes = Number(durationMin);
+    if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 600) {
+      return json({ error: "durationMin must be greater than 0 and at most 600" }, 400);
+    }
     const at = new Date().toISOString();
     db.completions = db.completions || [];
     db.completions.unshift({
-      deviceId: watchDeviceId, workoutId, dayIndex: dayIndex ?? 0, durationMin: Number(durationMin) || 0,
+      uuid: uuid("c_"),
+      deviceId: watchDeviceId, workoutId, dayIndex: idx, durationMin: minutes,
       avgHr: avgHr ?? null, source: source || "watchos-healthkit", userId: link.userId, email: link.email, at,
-      icloud: { recordType: "ForgeCompletion", recordName: uuid("c_"), writtenBy: "watch", status: "saved-to-icloud-by-watch" },
+      icloud: {
+        recordType: "ForgeCompletion",
+        recordName: `${workoutId}-day${idx}-${Math.floor(new Date(at).getTime() / 1000)}`,
+        writtenBy: "watch",
+        // Only a record type name from the Watch; ignore junk values.
+        claimedByWatchAs: typeof icloudRecord === "string" && icloudRecord.trim()
+          ? icloudRecord.trim() : "ForgeCompletion",
+        status: "saved-to-icloud-by-watch",
+      },
     });
     db.completions = db.completions.slice(0, 200);
     saveDb(db);
@@ -558,7 +761,8 @@ async function handle(pathname, method, body, init, url) {
     return json({ completions: mine });
   }
 
-  return json({ error: `Unknown API route: ${method} ${pathname}` }, 404);
+  // Express reports the path relative to its "/api" mount for unknown routes.
+  return json({ error: `Unknown API route: ${method} ${pathname.replace(/^\/api/, "") || "/"}` }, 404);
 }
 
 // ---------- fetch shim ----------
@@ -581,11 +785,17 @@ export function installStaticBackend() {
       return originalFetch(input, init);
     }
 
-    if (!url.pathname.startsWith("/api/")) return originalFetch(input, init);
+    // Only intercept calls to THIS origin. External endpoints such as
+    // https://ai-gateway.kilo.ai/api/v1/chat/completions also contain "/api/"
+    // in their pathname and must go to the real network. Bare /api is included
+    // so it can be answered with the same JSON 404 as the Express catch-all.
+    const isApi = url.pathname === "/api" || url.pathname.startsWith("/api/");
+    if (url.origin !== window.location.origin || !isApi) return originalFetch(input, init);
 
     let parsed = null;
     if (typeof body === "string" && body) {
-      try { parsed = JSON.parse(body); } catch { parsed = null; }
+      try { parsed = JSON.parse(body); }
+      catch { return json({ error: 'Invalid JSON body.' }, 400); }
     } else if (body && typeof body === "object" && !(body instanceof ArrayBuffer) && !ArrayBuffer.isView(body)) {
       parsed = body;
     }

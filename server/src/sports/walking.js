@@ -1,0 +1,43 @@
+// Walking / hiking sport definition for the multi-sport catalog.
+export default {
+  id: "walking",
+  label: "Walking",
+  icon: "🚶",
+  tagline: "Easy walks, brisk interval sets & long hikes",
+  hk: { hkActivityType: "walking", hkActivityValue: 49, watchIcon: "figure.walk" },
+  activity: "walking",
+  location: "outdoor",
+  fit: { sport: "walking", subSport: "casualWalking" },
+  equipment: ["none", "outdoor"],
+  keywords: [
+    "walk", "walks", "walker", "walking", "hike", "hikes", "hiker", "hiking",
+    "steps", "step count", "pedometer", "stroll", "strolling", "ramble",
+    "trek", "trekking", "day hike", "hill walk", "rucksack", "backpacking",
+    "power walk", "brisk walk", "treadmill walk", "treadmill", "walking poles", "trekking poles",
+  ],
+  samplePrompts: [
+    "3 walking days, brisk endurance, 30 min",
+    "2 hiking days, hill intervals, 45 min",
+    "4 walk days, step count and long hikes, 60 min",
+  ],
+  splits: {
+    1: ["Brisk Walk + Long Hike"],
+    2: ["Easy Walk", "Interval Walk"],
+    3: ["Easy Walk", "Hill Walk", "Long Hike"],
+    4: ["Recovery Walk", "Easy Walk", "Hill Walk", "Long Hike"],
+    5: ["Recovery Walk", "Easy Walk", "Technique Walk", "Hill Walk", "Long Hike"],
+    6: ["Recovery Walk", "Easy Walk", "Technique Walk", "Hill Walk", "Tempo Walk", "Long Hike"],
+  },
+  warmup: "5 min easy walk + ankle and hip mobility",
+  cooldown: "5 min easy walk + calf and hamstring stretch",
+  blocks: [
+    { name: "Easy Walk", focus: "recovery", reps: { beginner: "15 min easy", intermediate: "25 min easy", advanced: "35 min easy" }, restSec: 0, met: 3.5, note: "Relaxed pace, full breathing" },
+    { name: "Brisk Walk", focus: "endurance", reps: { beginner: "20 min brisk", intermediate: "30 min brisk", advanced: "45 min brisk" }, restSec: 0, met: 5, note: "Conversational but purposeful pace" },
+    { name: "Long Hike", focus: "endurance", reps: { beginner: "45 min steady", intermediate: "75 min steady", advanced: "120 min steady" }, restSec: 0, met: 5.5, note: "Steady effort over varied terrain" },
+    { name: "Hill Repeats", focus: "interval", reps: { beginner: "4 × 60s hill", intermediate: "6 × 90s hill", advanced: "8 × 2min hill" }, restSec: 90, met: 8, note: "Walk downhill slowly to recover" },
+    { name: "Power Walk Intervals", focus: "interval", reps: { beginner: "4 × 2min brisk", intermediate: "6 × 2min brisk", advanced: "8 × 3min brisk" }, restSec: 60, met: 7, note: "Pump the arms, lengthen the stride" },
+    { name: "Tempo Walk", focus: "tempo", reps: { beginner: "10 min tempo", intermediate: "20 min tempo", advanced: "2 × 15 min tempo" }, restSec: 120, met: 6.5, note: "Comfortably hard, steady effort" },
+    { name: "Step-Ups", focus: "strength", reps: { beginner: "2 × 10", intermediate: "3 × 12", advanced: "4 × 12" }, restSec: 60, met: 5, note: "Drive through the heels, torso tall" },
+    { name: "Posture Drills", focus: "technique", reps: { beginner: "4 × 2min drill", intermediate: "5 × 2min drill", advanced: "6 × 2min drill" }, restSec: 45, met: 4, note: "Tall posture, heel-to-toe roll" },
+  ],
+};

@@ -4,22 +4,62 @@
 // is unavailable, slow, or returns an unusable response.
 import { EXERCISES, EQUIPMENT_ALIASES } from "./exerciseDb.js";
 import { webSearch, formatWebContext } from "./webSearch.js";
+import {
+  getSport, detectSport, sportBlocks, expandEquipment, sportScores,
+  blockAllowed, catalogBlock, fitBlocks, AVOID_TAGS,
+  validatePromptForSport, suggestedPrompts, SPORTS,
+} from "./sports.js";
+import { extractVisuals } from "./messageContent.js";
 
-const KILO_URL = "https://ai-gateway.kilo.ai/api/v1/chat/completions";
-const KILO_MODEL = "kilo-auto/free";
-const KILO_TIMEOUT_MS = 30000;
+// Re-exported so both API routes (and the UI via /api/sports/validate) use
+// exactly the same sport rules as the planner.
+export { SPORTS, getSport, detectSport, validatePromptForSport, suggestedPrompts };
+
+// Keyless, CORS-friendly text providers in priority order. Pollinations'
+// OpenAI-compatible endpoint sends Access-Control-Allow-Origin: * so it works
+// directly from a static GitHub Pages origin; Kilo works from the Node server
+// but does not expose CORS to browsers, so it is the second attempt.
+const AI_PROVIDERS = [
+  { name: "jarvisclaw", label: "JarvisClaw free lane (auto/free)", url: "https://api.jarvisclaw.ai/v1/chat/completions", model: "auto/free" },
+  { name: "pollinations", label: "Pollinations free lane (openai-fast)", url: "https://text.pollinations.ai/openai", model: "openai-fast" },
+  { name: "kilo", label: "Kilo Gateway free lane (kilo-auto/free)", url: "https://ai-gateway.kilo.ai/api/v1/chat/completions", model: "kilo-auto/free" },
+];
+const AI_TIMEOUT_MS = 45000;
 
 function norm(s = "") {
   return s.toLowerCase();
+}
+
+// Free-text injury mentions are negation-aware: "no knee pain" and
+// "back is fine" must not become avoid flags. Explicit overrides are trusted.
+function avoidFromPrompt(text = "") {
+  const found = [];
+  for (const part of ["knee", "back", "shoulder", "wrist"]) {
+    for (const match of String(text).matchAll(new RegExp(`\\b${part}\\b`, "gi"))) {
+      const clause = text.slice(Math.max(0, match.index - 60), match.index).split(/[,;.!?\n]/).pop() || "";
+      const before = clause.trim().split(/\s+/).slice(-3).join(" ");
+      const after = text.slice(match.index + part.length, match.index + part.length + 45);
+      if (/\b(no|not|without|never|dont|don't|skip|zero)\b/i.test(before)) continue;
+      if (/\b(is|are|was|were|feels?|seems?)\s+(fine|ok|okay|good|great|better|healed|perfect|not)\b/i.test(after)) continue;
+      if (/\b(not)\s+(an?\s+)?(issue|problem|pain|injury)\b/i.test(after)) continue;
+      if (/\b(pain|injury|issue|problem)\s+free\b/i.test(after)) continue;
+      found.push(part);
+      break;
+    }
+  }
+  return found;
 }
 
 export function parsePrompt(prompt = "", overrides = {}) {
   const t = norm(prompt + " " + JSON.stringify(overrides));
   const has = (...words) => words.some((w) => t.includes(w));
 
-  // Forge is intentionally swimming-only. Other goals in a prompt can shape
-  // the emphasis, but never change the workout modality.
-  const goal = "swimming";
+  // An explicit sport (picked in the UI) always wins. Without one we infer it
+  // from the prompt; a generic prompt falls back to swimming for old clients.
+  const sportId = getSport(overrides.sport || detectSport(prompt) || "swimming").id;
+  const sport = getSport(sportId);
+  // `goal` is kept for backwards compatibility with the older scoring code.
+  const goal = sportId === "swimming" ? "swimming" : sportId === "strength" ? "strength" : "endurance";
 
   // Level
   let level = overrides.level || "beginner";
@@ -29,7 +69,7 @@ export function parsePrompt(prompt = "", overrides = {}) {
 
   // Days
   let daysPerWeek = overrides.daysPerWeek || 3;
-  const dayMatch = t.match(/(\d)\s*x\s*(?:per\s*)?week|(\d)\s*days?/);
+  const dayMatch = t.match(/(\d{1,3})\s*(?:[a-z]+\s+){0,2}days?\b|(\d)\s*x\s*(?:per\s*)?week/);
   if (dayMatch) daysPerWeek = parseInt(dayMatch[1] || dayMatch[2], 10);
   daysPerWeek = Math.min(6, Math.max(1, daysPerWeek));
 
@@ -39,16 +79,17 @@ export function parsePrompt(prompt = "", overrides = {}) {
   if (minMatch) minutes = parseInt(minMatch[1], 10);
   minutes = Math.min(90, Math.max(10, minutes));
 
-  // Every generated plan requires pool access, regardless of land-equipment text.
-  const equipment = ["pool"];
+  // Injuries / avoid — explicit settings win, free-text flags add to them.
+  const inferredAvoid = avoidFromPrompt(prompt);
+  const avoid = [...new Set([
+    ...(Array.isArray(overrides.avoid) ? overrides.avoid : []), ...inferredAvoid,
+  ])];
+  const equipment = expandEquipment(overrides.equipment, sport);
 
-  // Injuries / avoid
-  const avoid = [];
-  if (has("knee")) avoid.push("quads-heavy");
-  if (has("back")) avoid.push("spine-load");
-  if (has("shoulder")) avoid.push("overhead");
-
-  return { goal, level, daysPerWeek, minutes, equipment, avoid, raw: prompt };
+  return {
+    goal, sport: sport.id, level, daysPerWeek, minutes,
+    equipment, avoid, raw: prompt,
+  };
 }
 
 function scoreExercise(ex, profile) {
@@ -73,7 +114,16 @@ function scoreExercise(ex, profile) {
 }
 
 function pickExercises(profile, count) {
-  const ranked = EXERCISES.map((e) => ({ e, s: scoreExercise(e, profile) }))
+  const eq = expandEquipment(profile.equipment, null);
+  const allowed = EXERCISES.filter((ex) => {
+    if (!blockAllowed(ex, profile)) return false;
+    if (!ex.equipment.some((e) => eq.includes(e) || e === "bodyweight" || e === "none")) return false;
+    const label = `${ex.name} ${ex.muscles.join(" ")}`.toLowerCase();
+    return !(profile.avoid || []).some((tag) =>
+      (AVOID_TAGS[tag] || [tag]).some((term) => term.length >= 4 && label.includes(term)));
+  });
+  const pool = allowed.length ? allowed : EXERCISES;
+  const ranked = pool.map((e) => ({ e, s: scoreExercise(e, profile) }))
     .filter((x) => x.s > -1000)
     .sort((a, b) => b.s - a.s);
   // diversify muscles: greedy
@@ -127,6 +177,9 @@ function dose(ex, profile, index) {
 }
 
 function splitFor(profile) {
+  const sport = getSport(profile.sport);
+  if (sport.splits?.[profile.daysPerWeek]) return sport.splits[profile.daysPerWeek];
+  // Legacy fallback (old clients used swimming without a sport field).
   const d = profile.daysPerWeek;
   if (d === 1) return ["Technique + Endurance Swim"];
   if (d === 2) return ["Technique Swim", "Endurance Swim"];
@@ -138,6 +191,10 @@ function splitFor(profile) {
 
 // Maps our workout to Apple HealthKit / WatchOS HKWorkoutActivityType values
 function hkActivityType(profile, sessionTitle) {
+  const sport = getSport(profile.sport);
+  if (profile.sport && sport.id !== "swimming") {
+    return { hkType: sport.hk.hkActivityType, hkValue: sport.hk.hkActivityValue, watchIcon: sport.hk.watchIcon };
+  }
   const t = (sessionTitle + " " + profile.goal).toLowerCase();
   if (t.includes("swim")) return { hkType: "swimming", hkValue: 82, watchIcon: "figure.pool.swim" };
   if (t.includes("run")) return { hkType: "running", hkValue: 60, watchIcon: "figure.run" };
@@ -151,51 +208,62 @@ function hkActivityType(profile, sessionTitle) {
 
 export function generateWorkout({ prompt = "", profile: overrides = {}, user = {} } = {}) {
   const profile = parsePrompt(prompt, overrides);
+  const sport = getSport(profile.sport);
   const split = splitFor(profile);
 
-  // How many swim blocks fit in `minutes`?
+  // How many blocks fit in `minutes`?
   const perSession = Math.min(6, Math.max(3, Math.round(profile.minutes / 10)));
 
+  const fitNotes = [];
   const sessions = split.map((title, i) => {
-    // rotate goal emphasis slightly per day so full week is balanced
-    const dayProfile = { ...profile };
-    const exercises = pickExercises(dayProfile, perSession).map((ex, idx) => ({
-      ...dose(ex, dayProfile, idx),
-      id: ex.id,
-      name: ex.name,
-      muscles: ex.muscles,
-      equipment: ex.equipment,
-      met: ex.met,
-    }));
+    // rotate goal emphasis slightly per day so the full week is balanced
+    const dayProfile = { ...profile, dayIndex: i };
+    const candidates = sport.blocks.length
+      ? sportBlocks(sport, dayProfile, title, perSession)
+      : pickExercises(dayProfile, perSession).map((ex, idx) => ({
+        ...dose(ex, dayProfile, idx),
+        id: ex.id,
+        name: ex.name,
+        muscles: ex.muscles,
+        equipment: ex.equipment,
+        met: ex.met,
+      }));
+    const blocks = fitBlocks(candidates, profile.minutes, sport.warmup, sport.cooldown, sport);
+    if (blocks.trimmed && blocks.note) fitNotes.push(`Day ${i + 1}: ${blocks.note}`);
     const hk = hkActivityType(profile, title);
-    const kcal = Math.round(exercises.reduce((a, e) => a + (e.met || 5), 0) * (profile.minutes / 60) * ((user.weightKg || 75) / 60));
+    const kcal = Math.round(blocks.reduce((a, e) => a + (e.met || 5), 0) * (blocks.estimatedMin / 60) * ((user.weightKg || 75) / 60));
     return {
       day: i + 1,
       title,
-      estimatedMin: profile.minutes,
+      estimatedMin: blocks.estimatedMin,
       estimatedKcal: kcal,
       hkActivityType: hk.hkType,
       hkActivityValue: hk.hkValue,
       watchIcon: hk.watchIcon,
-       warmup: "200m easy swim + 4 × 25m technique drill",
-       cooldown: "100m relaxed swim + easy breathing",
-      blocks: exercises,
+      sport: sport.id,
+      warmup: sport.warmup,
+      cooldown: sport.cooldown,
+      blocks,
     };
   });
 
   const reasoning = [
-    `Goal detected: ${profile.goal} (${profile.level}, ${profile.daysPerWeek}x${profile.minutes}min).`,
-    "Swimming-only mode: every session uses pool-based swim drills or intervals.",
-    `Pool requirement: ${profile.equipment.join(", ")}.`,
-    `Swim split chosen for ${profile.daysPerWeek}d: ${split.join(" / ")}.`,
-    `Distance and rest scale for ${profile.level} swimmers and ${profile.minutes} minutes.`,
+    `Sport detected: ${sport.label} (${profile.level}, ${profile.daysPerWeek}x${profile.minutes}min).`,
+    sport.id === "swimming"
+      ? "Swimming-only mode: every session uses pool-based swim drills or intervals."
+      : `${sport.label}-only mode: every session uses ${sport.label.toLowerCase()} drills or intervals.`,
+    `Equipment: ${profile.equipment.join(", ")}.`,
+    `${sport.label} split chosen for ${profile.daysPerWeek}d: ${split.join(" / ")}.`,
+    `Sets and rest scale for ${profile.level} athletes and ${profile.minutes} minutes.`,
     profile.avoid.length ? `Avoid flags noted: ${profile.avoid.join(", ")} — swap any painful move.` : "No injury flags found.",
+    ...fitNotes,
   ];
 
   return {
-    id: "w_" + Date.now().toString(36),
+    id: "w_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
     createdAt: new Date().toISOString(),
     profile,
+    sport: sport.id,
     split,
     sessions,
     agentReasoning: reasoning,
@@ -206,8 +274,8 @@ export function generateWorkout({ prompt = "", profile: overrides = {}, user = {
 }
 
 // ---------- Keyless AI generation (Kilo Gateway free lane) ----------
-// The gateway works without an API key for free models; the browser build is
-// always keyless. All plans stay swimming-only.
+// The gateway works without an API key for free models. If a key is supplied
+// via env it is used, but it is never required.
 function cleanJson(text) {
   let s = String(text || "").trim();
   s = s.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
@@ -222,36 +290,106 @@ function clamp(n, min, max, fallback) {
   return Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback;
 }
 
-function normalizeAiPlan(ai, base, profile, web = null) {
+// Only level/daysPerWeek/minutes may come from the model, clamped exactly as
+// parsePrompt clamps them. Sport, avoid, equipment and goal stay local.
+function whitelistedProfile(aiProfile, baseProfile) {
+  const next = { ...baseProfile };
+  const raw = aiProfile && typeof aiProfile === "object" && !Array.isArray(aiProfile) ? aiProfile : {};
+  if (["beginner", "intermediate", "advanced"].includes(String(raw.level).toLowerCase())) {
+    next.level = String(raw.level).toLowerCase();
+  }
+  next.daysPerWeek = clamp(raw.daysPerWeek, 1, 6, baseProfile.daysPerWeek);
+  next.minutes = clamp(raw.minutes, 10, 90, baseProfile.minutes);
+  return next;
+}
+
+// Generic terms that must never appear in another sport's blocks, even when
+// the keyword scorer cannot see them on its own.
+const CROSS_SPORT_BLOCK_TERMS = {
+  swimming: ["squat", "deadlift", "bench", "lunge", "burpee", "push-up", "plank", "jog", "ride", "yoga", "pose", "paddle"],
+  running: ["squat", "deadlift", "bench", "swim", "freestyle", "backstroke", "butterfly", "erg", "rower", "bike", "paddle", "yoga", "pose"],
+  cycling: ["squat", "deadlift", "swim", "freestyle", "jog", "rower", "paddle", "yoga", "pose"],
+  rowing: ["squat", "deadlift", "swim", "freestyle", "jog", "bike", "ride", "paddle", "yoga", "pose"],
+  strength: ["swim", "freestyle", "backstroke", "breaststroke", "butterfly", "kickboard", "pull buoy", "jog", "bike", "ride", "paddle", "yoga", "pose"],
+  walking: ["squat", "deadlift", "swim", "freestyle", "bike", "erg", "paddle", "yoga pose"],
+  yoga: ["squat", "deadlift", "swim", "freestyle", "jog", "bike", "erg", "paddle", "400m"],
+  hiit: ["swim", "freestyle", "jog", "bike", "erg", "paddle", "yoga pose"],
+  pilates: ["swim", "freestyle", "jog", "bike", "erg", "paddle", "400m"],
+  kayaking: ["squat", "deadlift", "swim", "freestyle", "jog", "bike", "erg", "yoga pose"],
+  // Triathlon bricks mix sports by design; no cross-sport rejection.
+};
+
+function aiNameFitsSport(name, sport) {
+  const lower = String(name || "").toLowerCase();
+  if (!lower.trim()) return false;
+  if (catalogBlock(name, sport)) return true;
+  if (sport.id === "triathlon") return true;
+  if ((CROSS_SPORT_BLOCK_TERMS[sport.id] || []).some((term) => lower.includes(term))) return false;
+  const scores = sportScores(lower);
+  const foreign = Object.entries(scores).some(([id, value]) => id !== sport.id && value > 0);
+  return !(foreign && !(scores[sport.id] > 0));
+}
+
+function normalizeAiPlan(ai, base, profile, web = null, provider = AI_PROVIDERS[0]) {
   if (!ai || !Array.isArray(ai.sessions) || ai.sessions.length === 0) {
     throw new Error("AI returned no sessions");
   }
-  const count = Math.min(6, Math.max(1, profile.daysPerWeek));
+  const merged = whitelistedProfile(ai.profile, base.profile);
+  const count = Math.min(6, Math.max(1, merged.daysPerWeek));
+  const sport = getSport(merged.sport);
+  const fitNotes = [];
   const sessions = ai.sessions.slice(0, count).map((raw, i) => {
     const fallback = base.sessions[i] || base.sessions[0];
-    const blocks = Array.isArray(raw.blocks) && raw.blocks.length
-      ? raw.blocks.slice(0, 8).map((b, j) => ({
-          id: `ai_${j}_${Math.random().toString(36).slice(2, 7)}`,
-          name: String(b.name || `Swim set ${j + 1}`).slice(0, 80),
-          sets: clamp(b.sets, 1, 20, 1),
-          reps: String(b.reps || "4 × 50m").slice(0, 60),
-          restSec: clamp(b.restSec, 0, 300, 20),
-          note: String(b.note || "Keep technique smooth").slice(0, 160),
-          muscles: ["cardiovascular", "full-body"],
-          equipment: ["pool"],
-          met: Number(b.met) > 0 ? Number(b.met) : 7,
-        }))
-      : fallback.blocks;
+    const fallbackBlocks = Array.isArray(fallback.blocks) && fallback.blocks.length
+      ? fallback.blocks : (base.sessions[0]?.blocks || []);
+    const warmup = String(raw?.warmup || fallback.warmup).slice(0, 200);
+    const cooldown = String(raw?.cooldown || fallback.cooldown).slice(0, 200);
+    const chosen = [];
+    const aiBlocks = Array.isArray(raw?.blocks) ? raw.blocks.slice(0, 5) : [];
+    aiBlocks.forEach((b, j) => {
+      if (!b || typeof b !== "object") return;
+      const name = String(b.name || "").trim();
+      const catalog = catalogBlock(name, sport);
+      const usable = aiNameFitsSport(name, sport)
+        && blockAllowed(catalog || { name: name || sport.label }, merged);
+      if (!usable) {
+        const swap = fallbackBlocks[j % fallbackBlocks.length];
+        if (swap) chosen.push({ ...swap, id: `ai_swap_${i}_${j}` });
+        return;
+      }
+      chosen.push({
+        id: `ai_${i}_${j}_${Math.random().toString(36).slice(2, 7)}`,
+        name: (name || `${sport.label} set ${j + 1}`).slice(0, 80),
+        sets: clamp(b.sets, 1, 20, 1),
+        reps: String(b.reps || fallbackBlocks[j % fallbackBlocks.length]?.reps || "4 × 50m").slice(0, 60),
+        restSec: clamp(b.restSec, 0, 240, Number(catalog?.restSec) || 20),
+        note: String(b.note || catalog?.note || "Keep the effort smooth").slice(0, 160),
+        muscles: catalog?.muscles ? [...catalog.muscles] : ["cardiovascular", "full-body"],
+        equipment: catalog?.equipment ? [...catalog.equipment] : [...merged.equipment],
+        met: Number(b.met) > 0 ? clamp(b.met, 1, 16, 7) : (catalog?.met || 7),
+      });
+    });
+    // The prompt asks for 3-5 blocks: pad short replies from the local plan.
+    for (const block of fallbackBlocks) {
+      if (chosen.length >= 3) break;
+      chosen.push({ ...block, id: `ai_pad_${i}_${chosen.length}` });
+    }
+    if (!chosen.length) {
+      for (const block of fallbackBlocks.slice(0, 3)) chosen.push({ ...block });
+    }
+    const blocks = fitBlocks(chosen, merged.minutes, warmup, cooldown, sport);
+    if (blocks.trimmed && blocks.note) fitNotes.push(`Day ${i + 1}: ${blocks.note}`);
     return {
       day: i + 1,
-      title: String(raw.title || fallback.title).slice(0, 80),
-      estimatedMin: clamp(raw.estimatedMin, 10, 90, profile.minutes),
-      estimatedKcal: clamp(raw.estimatedKcal, 1, 2000, fallback.estimatedKcal),
-      hkActivityType: "swimming",
-      hkActivityValue: 82,
-      watchIcon: "figure.pool.swim",
-      warmup: String(raw.warmup || fallback.warmup).slice(0, 200),
-      cooldown: String(raw.cooldown || fallback.cooldown).slice(0, 200),
+      title: String(raw?.title || fallback.title).slice(0, 80),
+      estimatedMin: blocks.estimatedMin,
+      estimatedKcal: clamp(raw?.estimatedKcal, 1, 2000, fallback.estimatedKcal),
+      hkActivityType: fallback.hkActivityType,
+      hkActivityValue: fallback.hkActivityValue,
+      watchIcon: fallback.watchIcon,
+      sport: sport.id,
+      warmup,
+      cooldown,
       blocks,
     };
   });
@@ -262,29 +400,47 @@ function normalizeAiPlan(ai, base, profile, web = null) {
   return {
     ...base,
     sessions,
-    profile: { ...base.profile, ...(ai.profile && typeof ai.profile === "object" ? ai.profile : {}) },
+    profile: merged,
     split: sessions.map((s) => s.title),
     agentReasoning: [
-      `AI plan generated via Kilo Gateway free lane (${KILO_MODEL}, keyless).`,
+      `AI plan generated via ${provider.label}, keyless.`,
       Array.isArray(ai.agentReasoning) ? ai.agentReasoning.slice(0, 6).map((r) => String(r).slice(0, 200)) : [],
-      `Swimming-only: pool-based sessions, ${profile.daysPerWeek}d x ${profile.minutes}min.`,
+      `${sport.label} plan: ${merged.daysPerWeek}d x ${merged.minutes}min.`,
       web ? [`Live web context: ${web.count} source(s) via keyless ${web.provider} search.`] : [],
+      ...fitNotes,
     ].flat().filter(Boolean),
-    source: "kilo-free",
+    source: `${provider.name}-free`,
   };
 }
 
+const AI_GUIDANCE = {
+  swimming: "Swimming ONLY, pool equipment only. Blocks must be concrete swim sets (distance x reps, drills, kicks, pulls).",
+  running: "Running ONLY. Blocks must be concrete runs, intervals, tempo segments or strides with distance/time.",
+  cycling: "Cycling ONLY. Blocks must be concrete rides, intervals, climbs or sprints with distance/time.",
+  rowing: "Rowing ONLY. Blocks must be concrete rows, distance repeats or drills with distance/time.",
+  strength: "Strength training ONLY. Blocks must be named lifts with sets x reps and realistic rest.",
+  walking: "Walking / hiking ONLY. Blocks must be concrete walks, brisk intervals, hill repeats or step-ups with time/distance.",
+  yoga: "Yoga / mobility ONLY. Blocks must be named poses or flows with holds in seconds or minutes, never distance repeats.",
+  hiit: "HIIT / conditioning ONLY. Blocks must be short timed intervals, circuits or bodyweight drills with short rest.",
+  pilates: "Pilates ONLY. Blocks must be named mat or reformer exercises with slow, controlled sets, holds or reps — never running or swimming intervals.",
+  triathlon: "Triathlon ONLY. Blocks must be multisport bricks (swim/bike/run sequencing), transitions or race-pace drills with time/distance.",
+  kayaking: "Kayaking / paddling ONLY. Blocks must be paddle technique drills, flatwater endurance or whitewater intervals with time/distance.",
+};
+
 // Shared prompt so the streaming and non-streaming paths ask for the same plan.
 function aiMessages(prompt, parsed, attempt, web = null) {
+  const sport = getSport(parsed.sport);
+  const guidance = AI_GUIDANCE[sport.id] || `${sport.label} ONLY. Blocks must be concrete ${sport.label.toLowerCase()} drills or intervals with distance/time.`;
   const system = [
-    "You are a swimming workout planner. Return ONLY compact, valid JSON — no prose, no markdown, no code fences.",
+    `You are a ${sport.label} workout planner. Return ONLY compact, valid JSON — no prose, no markdown, no code fences.`,
     "Shape: {\"profile\":{\"level\":\"beginner|intermediate|advanced\",\"daysPerWeek\":1-6,\"minutes\":10-90},\"sessions\":[{\"title\":string,\"estimatedMin\":number,\"warmup\":string,\"cooldown\":string,\"estimatedKcal\":number,\"blocks\":[{\"name\":string,\"sets\":number,\"reps\":string,\"restSec\":number,\"note\":string}]}]}",
     "Exactly one session per requested day. Exactly 3 to 5 blocks per session. Keep every note under 80 characters.",
-    "Swimming ONLY, pool equipment only. Blocks must be concrete swim sets (distance x reps, drills, kicks, pulls).",
+    guidance,
     "Respect requested duration, level and injury/avoid notes. Keep rest times realistic. Close all JSON brackets.",
-    ...(web ? ["Live web context may follow in the user message. Use it only when directly relevant; never switch away from swimming or copy long passages."] : []),
+    `When a visual would help the athlete, append it AFTER the JSON object (never inside it): <image-generate prompt="a clear description of the image"> for a generated image, or an inline <svg>...</svg> using only simple shapes. Never use scripts, styles, events or remote URLs in the SVG.`,
+    ...(web ? ["Live web context may follow in the user message. Use it only when directly relevant; never switch sports or copy long passages."] : []),
   ].join(" ");
-  const userText = `Prompt: ${prompt}\nConstraints: ${JSON.stringify({ level: parsed.level, daysPerWeek: parsed.daysPerWeek, minutes: parsed.minutes, avoid: parsed.avoid })}${web ? `\n\n${web.text}` : ""}`;
+  const userText = `Sport: ${sport.label}\nPrompt: ${prompt}\nConstraints: ${JSON.stringify({ level: parsed.level, daysPerWeek: parsed.daysPerWeek, minutes: parsed.minutes, avoid: parsed.avoid })}${web ? `\n\n${web.text}` : ""}`;
   return [
     { role: "system", content: system },
     { role: "user", content: attempt === 0 ? userText : `${userText}\nThe previous reply was not valid JSON. Output strict JSON only.` },
@@ -292,15 +448,74 @@ function aiMessages(prompt, parsed, attempt, web = null) {
 }
 
 function aiHeaders() {
+  // Browser build is always keyless.
   return { "Content-Type": "application/json" };
+}
+
+// AbortSignal.timeout / AbortSignal.any are missing on Safari <17.4 and older
+// Watch browsers. Fall back to a local AbortController so AI generation still
+// works there instead of always dropping to the local planner. Keep in sync
+// with the equivalents in webSearch.js (do not import from there — that module
+// is unrelated to the planner's request lifecycle).
+function timeoutSignal(ms) {
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    return AbortSignal.timeout(ms);
+  }
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
+
+function anySignal(signals) {
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function") {
+    return AbortSignal.any(signals);
+  }
+  const controller = new AbortController();
+  for (const s of signals) {
+    if (!s) continue;
+    if (s.aborted) {
+      controller.abort(s.reason);
+      break;
+    }
+    s.addEventListener("abort", () => controller.abort(s.reason), { once: true });
+  }
+  return controller.signal;
+}
+
+// Call one keyless provider. Both speak the OpenAI chat-completions dialect.
+async function aiRequest(provider, { messages, temperature, stream, signal }) {
+  const timeout = timeoutSignal(AI_TIMEOUT_MS);
+  const combined = signal ? anySignal([timeout, signal]) : timeout;
+  const res = await fetch(provider.url, {
+    method: "POST",
+    headers: { ...aiHeaders(), ...(stream ? { Accept: "text/event-stream" } : {}) },
+    body: JSON.stringify({
+      model: provider.model,
+      messages,
+      temperature,
+      max_tokens: 8000,
+      stream,
+    }),
+    signal: combined,
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`${provider.name} HTTP ${res.status}: ${String(detail).slice(0, 160)}`);
+  }
+  return res;
+}
+
+function aiSource(provider) {
+  return `${provider.name}-free`;
 }
 
 // Fetch live, keyless web context for the planner. Search failures never block
 // workout generation: the AI simply falls back to its own knowledge.
 async function gatherWebContext(prompt, parsed, { signal, onProgress, enabled = false } = {}) {
   if (!enabled) return null;
-  const query = `${prompt} swimming training workout plan`.trim();
-  onProgress?.({ type: "status", message: "Checking the web for current swim guidance…" });
+  const sport = getSport(parsed.sport);
+  const query = `${prompt} ${sport.label} training workout plan`.trim();
+  onProgress?.({ type: "status", message: `Checking the web for current ${sport.label.toLowerCase()} guidance…` });
   try {
     const result = await webSearch(query, {
       maxResults: 3,
@@ -341,6 +556,7 @@ export async function parseSseDeltas(body, onDelta) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let raw = "";
   let content = "";
 
   function handleEvent(part) {
@@ -358,7 +574,7 @@ export async function parseSseDeltas(body, onDelta) {
     }
     if (payload?.error) throw new Error(String(payload.error?.message || payload.error));
     const delta = payload?.choices?.[0]?.delta?.content ?? payload?.choices?.[0]?.message?.content;
-    const text = Array.isArray(delta) ? delta.join("") : delta;
+    const text = Array.isArray(delta) ? delta.join("") : delta ?? payload?.content;
     if (typeof text !== "string" || !text) return;
     content += text;
     onDelta?.(text, content);
@@ -368,7 +584,9 @@ export async function parseSseDeltas(body, onDelta) {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      buffer += decoder.decode(value, { stream: true });
+      const chunk = decoder.decode(value, { stream: true });
+      raw += chunk;
+      buffer += chunk;
       const parts = buffer.split(/\r?\n\r?\n/);
       buffer = parts.pop() ?? "";
       for (const part of parts) handleEvent(part);
@@ -377,6 +595,14 @@ export async function parseSseDeltas(body, onDelta) {
     reader.releaseLock?.();
   }
   if (buffer.trim()) handleEvent(buffer);
+  // Some endpoints ignore stream:true and answer with a plain JSON body.
+  if (!content && raw.trim().startsWith("{")) {
+    try {
+      const payload = JSON.parse(raw);
+      const text = payload?.choices?.[0]?.message?.content ?? payload?.content;
+      if (typeof text === "string") content = text;
+    } catch { /* not JSON — nothing to salvage */ }
+  }
   return content;
 }
 
@@ -389,37 +615,37 @@ export async function streamWorkoutWithAI({ prompt = "", profile = {}, user = {}
   onProgress?.({ type: "status", message: "Connecting to the AI planner…" });
 
   let lastError;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (attempt === 1) onProgress?.({ type: "status", message: "That draft had invalid JSON — retrying…" });
-    try {
-      const timeout = AbortSignal.timeout(KILO_TIMEOUT_MS);
-      const combined = signal ? AbortSignal.any([timeout, signal]) : timeout;
-      const res = await fetch(KILO_URL, {
-        method: "POST",
-        headers: { ...aiHeaders(), Accept: "text/event-stream" },
-        body: JSON.stringify({
-          model: KILO_MODEL,
+  for (const provider of AI_PROVIDERS) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (signal?.aborted) throw lastError || new Error("Generation stopped");
+      if (attempt === 1) {
+        const reason = lastError?.message ? `: ${String(lastError.message).slice(0, 160)}` : "";
+        onProgress?.({ type: "status", message: `Retrying with the AI planner${reason}…` });
+      }
+      try {
+        const res = await aiRequest(provider, {
           messages: aiMessages(prompt, parsed, attempt, web),
           temperature: attempt === 0 ? 0.3 : 0.1,
-          max_tokens: 8000,
           stream: true,
-        }),
-        signal: combined,
-      });
-      if (!res.ok) throw new Error(`Kilo gateway HTTP ${res.status}`);
-      const content = await parseSseDeltas(res.body, (text, full) => {
-        onProgress?.({ type: "delta", text, chars: full.length, titles: extractTitles(full) });
-      });
-      if (!content.trim()) throw new Error("Kilo gateway returned no content");
-      return {
-        workout: normalizeAiPlan(cleanJson(content), base, parsed, web),
-        source: "kilo-free",
-        webSearch: web ? { provider: web.provider, count: web.count } : null,
-      };
-    } catch (err) {
-      lastError = err;
-      if (signal?.aborted) throw err; // the client hung up; don't start a retry
+          signal,
+        });
+        const content = await parseSseDeltas(res.body, (text, full) => {
+          onProgress?.({ type: "delta", text, chars: full.length, titles: extractTitles(full) });
+        });
+        if (!content.trim()) throw new Error(`${provider.name} returned no content`);
+        const { text: planText, visuals } = extractVisuals(content);
+        return {
+          workout: normalizeAiPlan(cleanJson(planText), base, parsed, web, provider),
+          source: aiSource(provider),
+          webSearch: web ? { provider: web.provider, count: web.count } : null,
+          visuals,
+        };
+      } catch (err) {
+        lastError = err;
+        if (signal?.aborted) throw err; // the client hung up; don't start another request
+      }
     }
+    onProgress?.({ type: "status", message: `${provider.label} unavailable — trying the next AI provider…` });
   }
   throw lastError || new Error("AI generation failed");
 }
@@ -430,27 +656,22 @@ export async function generateWorkoutWithAI({ prompt = "", profile = {}, user = 
   const web = await gatherWebContext(prompt, parsed, { enabled: useWebSearch });
 
   let lastError;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const body = {
-        model: KILO_MODEL,
-        messages: aiMessages(prompt, parsed, attempt, web),
-        temperature: attempt === 0 ? 0.3 : 0.1,
-        max_tokens: 8000,
-      };
-      const res = await fetch(KILO_URL, {
-        method: "POST",
-        headers: aiHeaders(),
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(KILO_TIMEOUT_MS),
-      });
-      if (!res.ok) throw new Error(`Kilo gateway HTTP ${res.status}`);
-      const payload = await res.json();
-      const content = payload?.choices?.[0]?.message?.content;
-      if (!content) throw new Error("Kilo gateway returned no content");
-      return normalizeAiPlan(cleanJson(content), base, parsed, web);
-    } catch (err) {
-      lastError = err;
+  for (const provider of AI_PROVIDERS) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await aiRequest(provider, {
+          messages: aiMessages(prompt, parsed, attempt, web),
+          temperature: attempt === 0 ? 0.3 : 0.1,
+          stream: false,
+        });
+        const payload = await res.json();
+        const content = payload?.choices?.[0]?.message?.content ?? payload?.content;
+        if (!content) throw new Error(`${provider.name} returned no content`);
+        const { text: planText, visuals } = extractVisuals(content);
+        return { ...normalizeAiPlan(cleanJson(planText), base, parsed, web, provider), visuals };
+      } catch (err) {
+        lastError = err;
+      }
     }
   }
   throw lastError || new Error("AI generation failed");

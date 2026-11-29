@@ -64,7 +64,14 @@ export function clearSession(req) {
   deleteSession(tokenFromRequest(req));
 }
 
-export function sessionCookie(token, expires) {
+function secureCookie(req) {
+  // Behind a trusted HTTPS proxy, X-Forwarded-Proto tells us the browser is
+  // on HTTPS even though Express sees plain HTTP internally.
+  if (process.env.NODE_ENV === "production" && process.env.COOKIE_SECURE === "1") return true;
+  return Boolean(req?.secure);
+}
+
+export function sessionCookie(token, expires, req) {
   const parts = [
     `${SESSION_COOKIE}=${encodeURIComponent(token)}`,
     "HttpOnly",
@@ -72,12 +79,14 @@ export function sessionCookie(token, expires) {
     "Path=/",
     `Max-Age=${Math.floor((expires.getTime() - Date.now()) / 1000)}`,
   ];
-  if (process.env.NODE_ENV === "production" && process.env.COOKIE_SECURE === "1") parts.push("Secure");
+  if (secureCookie(req)) parts.push("Secure");
   return parts.join("; ");
 }
 
-export function expiredCookie() {
-  return `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`;
+export function expiredCookie(req) {
+  const parts = [`${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`];
+  if (secureCookie(req)) parts.push("Secure");
+  return parts.join("; ");
 }
 
 export const authConfigured = true;
